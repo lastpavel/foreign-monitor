@@ -288,3 +288,496 @@
 		opacity: 1;
 	}
 }
+
+/*  Kurban */
+
+
+#fm-kurban-button {
+	position: fixed;
+	right: 8px;
+	top: 280px;
+	width: 78px;
+	height: 78px;
+	background: linear-gradient(180deg, #27ae60, #1f9d55);
+	color: #fff;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	z-index: 999999998;
+	box-shadow: 0 10px 25px rgba(0, 0, 0, 0.22);
+	transition: 0.25s;
+	border-top-left-radius: 10px;
+	border-bottom-left-radius: 10px;
+}
+
+#fm-kurban-button:hover {
+	transform: translateY(-3px);
+
+	box-shadow: 0 16px 35px rgba(0, 0, 0, 0.28);
+}
+
+#fm-kurban-button i {
+	font-size: 24px;
+
+	margin-bottom: 6px;
+}
+
+#fm-kurban-button span {
+	font-size: 11px;
+
+	line-height: 1.2;
+
+	text-align: center;
+
+	font-weight: 700;
+}
+#fm-kurban-popup {
+	position: fixed;
+	inset: 0;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	background: rgba(0, 0, 0, 0.45);
+	backdrop-filter: blur(4px);
+	z-index: 999999999;
+}
+
+.fm-kurban-window {
+    width: 90%;
+    height: 80%;
+    background: #fff;
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 30px 70px rgba(0, 0, 0, 0.25);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.fm-kurban-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 22px 30px;
+	border-bottom: 1px solid #ececec;
+	    position: relative;
+}
+
+.fm-kurban-title {
+	font-size: 25px;
+	font-weight: 700;
+	color: #222;
+}
+
+.fm-kurban-title i {
+	color: #27ae60;
+	margin-right: 12px;
+	font-size: 35px;
+}
+
+.fm-kurban-subtitle {
+	margin-top: 8px;
+	font-size: 13px;
+	color: #777;
+}
+
+.fm-kurban-close {
+width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: #800000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 18px;
+    transition: 0.25s;
+    position: absolute;
+    content: "";
+    top: -10px;
+    right: 10px;
+    color: white;
+}
+
+.fm-kurban-close:hover {
+	background: #e74c3c;
+	color: #fff;
+}
+
+.fm-kurban-cards {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 18px;
+	padding: 25px;
+}
+
+.fm-card {
+	display: flex;
+	align-items: center;
+	padding: 18px;
+	border-radius: 14px;
+	background: #fff;
+	border: 1px solid #ececec;
+	box-shadow: 0 3px 10px rgba(0, 0, 0, 0.05);
+}
+
+.fm-card-icon {
+	width: 62px;
+	height: 62px;
+	border-radius: 50%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 24px !important;
+	color: #35ae63;
+	margin-right: 16px;
+}
+
+.green {
+	background: #e3ede2;
+}
+.blue {
+	background: #eaf0f3;
+}
+.purple {
+	background: #f6e4fd;
+}
+.orange {
+	background: #feeee7;
+}
+i.fa.fa-gift {
+	color: #1a7dfb;
+}
+i.fa.fa-line-chart {
+	color: #9413e9;
+}
+
+i.fa.fa-bolt {
+	color: #fcb357;
+}
+
+.fm-card i {
+	scale: 1.6;
+}
+.fm-card-title {
+	font-size: 13px;
+	color: #777;
+}
+
+.fm-card-value {
+	margin-top: 4px;
+	font-size: 27px;
+	font-weight: 700;
+	color: #222;
+}
+
+.fm-card-desc {
+	margin-top: 6px;
+	font-size: 12px;
+	color: #999;
+}
+
+.fm-chart-row {
+	display: flex;
+	gap: 22px;
+	padding: 0 25px 25px;
+	justify-content: center;
+}
+
+.fm-chart {
+	background: #fff;
+	border: 1px solid #ececec;
+	border-radius: 14px;
+	padding: 20px;
+	    max-width: 47%;
+	        width: 100%;
+}
+
+.fm-chart-title {
+	font-size: 16px;
+	font-weight: 700;
+	margin-bottom: 25px;
+}
+div#fm-chart-count *,
+#fm-chart-money * {
+	font-size: 11px !important;
+}
+
+.fm-bars {
+	display: flex;
+
+	align-items: flex-end;
+
+	justify-content: space-around;
+
+	gap: 10px;
+
+	height: 280px;
+
+	padding: 20px;
+}
+
+.fm-bar-col {
+	display: flex;
+
+	flex-direction: column;
+
+	align-items: center;
+
+	justify-content: flex-end;
+
+	flex: 1;
+}
+
+.fm-bar {
+	width: 28px;
+
+	border-radius: 8px 8px 0 0;
+
+	transition: 0.25s;
+
+	cursor: pointer;
+}
+
+.fm-bar:hover {
+	transform: scaleY(1.05);
+
+	filter: brightness(1.08);
+}
+
+.fm-bar-value {
+	font-size: 11px;
+
+	font-weight: 600;
+
+	margin-bottom: 8px;
+
+	color: #555;
+}
+
+.fm-bar-date {
+	margin-top: 8px;
+
+	font-size: 11px;
+
+	color: #777;
+}
+
+.fm-chart-filter {
+	display: flex;
+
+	gap: 6px;
+}
+
+.fm-chart-filter button {
+	height: 30px;
+
+	padding: 0 12px;
+
+	border: none;
+
+	border-radius: 20px;
+
+	background: #f3f3f3;
+
+	color: #666;
+
+	font-size: 12px;
+
+	font-weight: 600;
+
+	cursor: pointer;
+
+	transition: 0.2s;
+}
+
+.fm-chart-filter button:hover {
+	background: #e6f6ea;
+}
+
+.fm-chart-filter button.active {
+	background: #1f8f43;
+
+	color: #fff;
+
+	box-shadow: 0 4px 10px rgba(31, 143, 67, 0.25);
+}
+
+.fm-chart-title-row {
+	display: flex;
+	justify-content: space-between;
+}
+
+#fm-chart-count,
+#fm-chart-money {
+	width: 100%;
+	height: 390px;
+
+	overflow-x: auto;
+	overflow-y: hidden;
+	scrollbar-color: #35a854 #f2f2f2;
+}
+
+.fm-chart-scroll svg{
+    display:block;
+     min-width:100%;
+}
+
+.fm-chart-scroll::-webkit-scrollbar{
+    height:10px;
+}
+
+.fm-chart-scroll::-webkit-scrollbar-track{
+    background:#ececec;
+    border-radius:20px;
+}
+
+.fm-chart-scroll::-webkit-scrollbar-thumb{
+    background:#27ae60;
+    border-radius:20px;
+}
+
+.fm-chart-scroll {
+	width: 100%;
+	height: 390px;
+	overflow-x: auto;
+	overflow-y: hidden;
+
+	padding-bottom: 8px;
+}
+
+.fm-chart-scroll::-webkit-scrollbar {
+	height: 10px;
+}
+
+.fm-chart-scroll::-webkit-scrollbar-thumb {
+	background: #27ae60;
+
+	border-radius: 20px;
+}
+
+.fm-chart-scroll::-webkit-scrollbar-track {
+	background: #ececec;
+
+	border-radius: 20px;
+}
+
+#fm-download-pdf{
+
+    height:40px;
+
+    padding:0 18px;
+
+    border:none;
+
+    border-radius:10px;
+
+    background:#d32f2f;
+
+    color:#fff;
+
+    font-size:14px;
+
+    font-weight:600;
+
+    display:flex;
+
+    align-items:center;
+
+    gap:8px;
+
+    cursor:pointer;
+
+    transition:.25s;
+
+    box-shadow:0 6px 16px rgba(211,47,47,.25);
+
+}
+
+#fm-download-pdf:hover{
+
+    background:#b71c1c;
+
+    transform:translateY(-2px);
+
+}
+
+#fm-download-pdf i{
+
+    font-size:18px !important;
+
+    color:#fff !important;
+
+}
+
+#fm-download-pdf span{
+
+    font-size:13px !important;
+
+    font-weight:700 !important;
+
+    color:#fff !important;
+
+}
+
+#fm-download-pdf{
+
+    height:40px;
+
+    padding:0 18px;
+
+    border:none;
+
+    border-radius:10px;
+
+    background:#d32f2f;
+
+    color:#fff;
+
+    display:flex;
+
+    align-items:center;
+
+    justify-content:center;
+
+    gap:8px;
+
+    cursor:pointer;
+
+    font-size:13px !important;
+
+    font-weight:700 !important;
+
+    transition:.25s;
+
+    box-shadow:0 6px 16px rgba(211,47,47,.25);
+
+}
+
+#fm-download-pdf:hover{
+
+    background:#b71c1c;
+
+    transform:translateY(-2px);
+
+    box-shadow:0 10px 24px rgba(211,47,47,.35);
+
+}
+
+#fm-download-pdf:active{
+
+    transform:scale(.98);
+
+}
+
+#fm-download-pdf i{
+
+    color:#fff !important;
+
+    font-size:16px !important;
+
+    margin-right:6px !important;
+
+}
