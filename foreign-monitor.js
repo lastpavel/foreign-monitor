@@ -1734,3 +1734,1133 @@ async function fixDonationRows() {
 
 setInterval(fixDonationRows, 1000);
 fixDonationRows();
+
+
+
+
+(function () {
+	const KurbanStats = {
+		iframe: null,
+		doc: null,
+		data: [],
+		summary: {},
+		chartData: [],
+
+		init() {
+			this.createHtml();
+		},
+
+		findIframe() {
+			this.iframe = document.querySelector(
+				'iframe[id*="layout_iframe_5_app-donations"]'
+			);
+
+			if (!this.iframe) return;
+
+			this.doc =
+				this.iframe.contentDocument || this.iframe.contentWindow.document;
+		},
+
+		createHtml() {
+			if (document.getElementById('fm-kurban-button')) return;
+
+			const addHtml = () => {
+				if (document.getElementById('fm-kurban-button')) return;
+
+				document.body.insertAdjacentHTML('beforeend', this.html());
+
+				// HTML eklendikten sonra eventleri bağla
+				this.bindEvents();
+			};
+
+			if (document.body) {
+				addHtml();
+			} else {
+				window.addEventListener('DOMContentLoaded', addHtml, { once: true });
+			}
+		},
+
+		bindEvents() {
+			const button = document.getElementById('fm-kurban-button');
+			const popup = document.getElementById('fm-kurban-popup');
+			const close = document.querySelector('.fm-kurban-close');
+			const pdf = document.getElementById('fm-download-pdf');
+			if (!button || !popup || !close) {
+				return;
+			}
+
+			button.onclick = () => {
+				this.findIframe();
+
+				if (!this.doc) {
+					alert('Bağış ekranı henüz yüklenmedi.');
+
+					return;
+				}
+
+				this.loadData();
+
+				this.calculate();
+				this.prepareChartData();
+				this.renderCharts();
+				this.renderCards();
+
+				popup.style.display = 'flex';
+
+				popup.style.display = 'flex';
+			};
+			if (pdf) {
+				pdf.onclick = async () => {
+					console.log('PDF butonuna basıldı');
+
+					try {
+						await this.loadPdfLibraries();
+
+						console.log('Kütüphaneler yüklendi');
+
+						await this.exportPdf();
+
+						console.log('PDF oluşturuldu');
+					} catch (e) {
+						console.error(e);
+
+						alert(e.message);
+					}
+				};
+			}
+			close.onclick = () => {
+				popup.style.display = 'none';
+			};
+
+			popup.onclick = (e) => {
+				if (e.target === popup) popup.style.display = 'none';
+			};
+
+			document.addEventListener('keydown', (e) => {
+				if (e.key === 'Escape') popup.style.display = 'none';
+			});
+
+			document.querySelectorAll('.fm-chart-filter button').forEach((btn) => {
+				btn.onclick = () => {
+					const wrap = btn.closest('.fm-chart-filter');
+
+					wrap
+						.querySelectorAll('button')
+						.forEach((b) => b.classList.remove('active'));
+
+					btn.classList.add('active');
+
+					const day = btn.dataset.day;
+
+					if (wrap.dataset.type == 'count') {
+						this.renderBarChart('fm-chart-count', 'adet', day);
+					} else {
+						this.renderBarChart('fm-chart-money', 'tutar', day);
+					}
+				};
+			});
+		},
+
+		loadData() {
+			this.data = [];
+
+			this.findIframe();
+
+			if (!this.doc) {
+				return;
+			}
+
+			this.doc.querySelectorAll('tr[onclick*="edit_order"]').forEach((row) => {
+				const detail = row.nextElementSibling;
+
+				if (!detail || !detail.id?.startsWith('order-detail-')) return;
+
+				// Bu siparişte Küçükbaş Kurban var mı?
+				const isKurban = [...detail.querySelectorAll('li')].some((li) =>
+					li.textContent.includes('Küçükbaş Kurban')
+				);
+
+				if (!isKurban) return;
+
+				// Küçükbaş Kurban satırını bul
+				const listPart =
+					[...detail.querySelectorAll('.list-part')].find((div) =>
+						div.textContent.includes('Küçükbaş Kurban')
+					)?.textContent || '';
+
+				// Adet
+				let adet = 1;
+
+				const adetMatch = listPart.match(/(\d+)\s*×/);
+
+				if (adetMatch) adet = parseInt(adetMatch[1], 10);
+
+				// Tarih
+				const tarihText =
+					detail.querySelector('td.tcenter')?.innerText.trim() || '';
+
+				const tarih = tarihText.split(' ')[0];
+
+				// Tutar
+				const tutarText =
+					detail.querySelector('td.tright')?.innerText?.trim() || '';
+
+				const tutar =
+					parseFloat(
+						tutarText
+							.replace(/\./g, '')
+							.replace(',', '.')
+							.replace(/[^\d.]/g, '')
+					) || 0;
+
+				// Order ID
+				const orderId = detail.id.replace('order-detail-', '');
+
+				this.data.push({
+					orderId,
+
+					tarih,
+
+					adet,
+
+					tutar,
+
+					row,
+
+					detail,
+				});
+			});
+		},
+
+		calculate() {
+			let totalMoney = 0;
+			let totalCount = 0;
+
+			const days = {};
+
+			this.data.forEach((item) => {
+				totalMoney += item.tutar;
+				totalCount += item.adet;
+
+				if (!days[item.tarih]) {
+					days[item.tarih] = {
+						adet: 0,
+						tutar: 0,
+					};
+				}
+
+				days[item.tarih].adet += item.adet;
+				days[item.tarih].tutar += item.tutar;
+			});
+
+			const dayCount = Object.keys(days).length || 1;
+
+			const average = totalCount / dayCount;
+
+			let bestDay = '-';
+			let bestCount = 0;
+
+			Object.entries(days).forEach(([tarih, info]) => {
+				if (info.adet > bestCount) {
+					bestDay = tarih;
+					bestCount = info.adet;
+				}
+			});
+
+			this.summary = {
+				totalMoney,
+
+				totalCount,
+
+				average,
+
+				bestDay,
+
+				bestCount,
+
+				days,
+			};
+		},
+
+		renderCards() {
+			document.getElementById('fm-total-money').textContent =
+				this.summary.totalMoney.toLocaleString('tr-TR') + ' TRY';
+
+			document.getElementById('fm-total-count').textContent =
+				this.summary.totalCount.toLocaleString('tr-TR');
+
+			document.getElementById('fm-average').textContent =
+				this.summary.average.toFixed(1);
+
+			document.getElementById('fm-best-day').textContent = this.summary.bestDay;
+
+			document.getElementById('fm-best-count').textContent =
+				this.summary.bestCount + ' Adet';
+
+			const firstDate = this.chartData[0]?.tarih || '-';
+
+			const lastDate = this.chartData[this.chartData.length - 1]?.tarih || '-';
+
+			document.querySelectorAll('.fm-card-desc')[2].textContent =
+				`${firstDate} - ${lastDate}`;
+
+			document.querySelector('.fm-kurban-subtitle').textContent =
+				`${this.summary.totalCount} Küçükbaş Kurban Bağışı • ${firstDate} - ${lastDate}`;
+		},
+		renderCharts() {
+			this.renderBarChart('fm-chart-count', 'adet', 'all');
+
+			this.renderBarChart('fm-chart-money', 'tutar', 'all');
+		},
+		renderBarChart(containerId, field, day = 'all') {
+			const container = document.getElementById(containerId);
+
+			if (!container) return;
+
+			container.innerHTML = '';
+
+			const data = this.getFilteredData(day);
+
+			if (!data.length) return;
+
+			const padding = {
+				top: 20,
+				right: 15,
+				bottom: 32,
+				left: 35,
+			};
+
+			const space = 46;
+
+			const width = Math.max(
+				data.length * space + padding.left + padding.right,
+				container.clientWidth
+			);
+
+			const height = 300;
+
+			const chartHeight = height - padding.top - padding.bottom;
+
+			const maxValue = Math.max(...data.map((x) => x[field]), 1);
+
+			const step = Math.ceil(maxValue / 5);
+
+			const graphMax = step * 5;
+
+			const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+
+			svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+
+			svg.setAttribute('width', width + 'px');
+
+			svg.setAttribute('height', '100%');
+
+			container.appendChild(svg);
+
+			// SOL EKSEN + GRID
+
+			for (let i = 0; i <= 5; i++) {
+				const value = graphMax - (graphMax / 5) * i;
+
+				const y = padding.top + (chartHeight / 5) * i;
+
+				const grid = document.createElementNS(
+					'http://www.w3.org/2000/svg',
+					'line'
+				);
+
+				grid.setAttribute('x1', padding.left);
+
+				grid.setAttribute('x2', width - padding.right);
+
+				grid.setAttribute('y1', y);
+
+				grid.setAttribute('y2', y);
+
+				grid.setAttribute('stroke', '#e9ecef');
+
+				svg.appendChild(grid);
+
+				const txt = document.createElementNS(
+					'http://www.w3.org/2000/svg',
+					'text'
+				);
+
+				txt.setAttribute('x', padding.left - 8);
+
+				txt.setAttribute('y', y + 4);
+
+				txt.setAttribute('text-anchor', 'end');
+
+				txt.setAttribute('font-size', '9');
+
+				txt.setAttribute('fill', '#888');
+
+				txt.textContent =
+					field == 'tutar'
+						? Math.round(value).toLocaleString('tr-TR')
+						: Math.round(value);
+
+				svg.appendChild(txt);
+			}
+
+			// BARLAR
+
+			const barWidth = 18;
+
+			const best = Math.max(...data.map((x) => x[field]));
+
+			data.forEach((item, index) => {
+				const value = item[field];
+
+				const h = (value / graphMax) * chartHeight;
+
+				const x = padding.left + index * space + (space - barWidth) / 2;
+
+				const y = padding.top + chartHeight - h;
+
+				// BAR
+
+				const rect = document.createElementNS(
+					'http://www.w3.org/2000/svg',
+					'rect'
+				);
+
+				rect.setAttribute('x', x);
+
+				rect.setAttribute('y', y);
+
+				rect.setAttribute('width', barWidth);
+
+				rect.setAttribute('height', h);
+
+				rect.setAttribute('rx', '5');
+
+				rect.setAttribute('fill', value == best ? '#2E7D32' : '#B9E6B4');
+
+				svg.appendChild(rect);
+
+				// ÜST DEĞER
+
+				const txt = document.createElementNS(
+					'http://www.w3.org/2000/svg',
+					'text'
+				);
+
+				txt.setAttribute('x', x + barWidth / 2);
+
+				txt.setAttribute('y', y - 8);
+
+				txt.setAttribute('text-anchor', 'middle');
+
+				txt.setAttribute('font-size', '9');
+
+				txt.setAttribute('font-weight', '700');
+
+				txt.textContent =
+					field == 'tutar' ? value.toLocaleString('tr-TR') : value;
+
+				svg.appendChild(txt);
+
+				// TARİH
+
+				const date = document.createElementNS(
+					'http://www.w3.org/2000/svg',
+					'text'
+				);
+
+				date.setAttribute('x', x + barWidth / 2);
+
+				date.setAttribute('y', height - 15);
+
+				date.setAttribute('text-anchor', 'middle');
+
+				date.setAttribute('font-size', '9');
+
+				date.setAttribute('fill', '#666');
+
+				date.textContent = item.tarih.substring(0, 5);
+
+				svg.appendChild(date);
+			});
+
+			const scrollBox = container.closest('.fm-chart-scroll');
+
+			requestAnimationFrame(() => {
+				scrollBox.scrollLeft = scrollBox.scrollWidth - scrollBox.clientWidth;
+			});
+		},
+
+		prepareChartData() {
+			this.chartData = Object.entries(this.summary.days)
+
+				.map(([tarih, info]) => ({
+					tarih,
+
+					adet: info.adet,
+
+					tutar: info.tutar,
+				}))
+
+				.sort((a, b) => {
+					const da = a.tarih.split('.');
+					const db = b.tarih.split('.');
+
+					return (
+						new Date(da[2], da[1] - 1, da[0]) -
+						new Date(db[2], db[1] - 1, db[0])
+					);
+				});
+		},
+
+		loadPdfLibraries() {
+			return new Promise(async (resolve, reject) => {
+				if (window.html2canvas && window.jspdf) {
+					resolve();
+
+					return;
+				}
+
+				const load = (url) =>
+					new Promise((res, rej) => {
+						const s = document.createElement('script');
+
+						s.src = url;
+
+						s.onload = res;
+
+						s.onerror = rej;
+
+						document.head.appendChild(s);
+					});
+
+				try {
+					await load(
+						'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'
+					);
+
+					await load(
+						'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'
+					);
+
+					resolve();
+				} catch (e) {
+					reject(e);
+				}
+			});
+		},
+		fixTR(text) {
+			return String(text)
+				.replace(/Ğ/g, 'G')
+				.replace(/ğ/g, 'g')
+				.replace(/Ü/g, 'U')
+				.replace(/ü/g, 'u')
+				.replace(/Ş/g, 'S')
+				.replace(/ş/g, 's')
+				.replace(/İ/g, 'I')
+				.replace(/ı/g, 'i')
+				.replace(/Ö/g, 'O')
+				.replace(/ö/g, 'o')
+				.replace(/Ç/g, 'C')
+				.replace(/ç/g, 'c');
+		},
+		async exportPdf() {
+			const { jsPDF } = window.jspdf;
+
+			const pdf = new jsPDF({
+				orientation: 'landscape',
+				unit: 'mm',
+				format: 'a4',
+			});
+
+			const pad = (n) => String(n).padStart(2, '0');
+
+			const now = new Date();
+
+			const reportDate = `${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+			const fileName = `Kurban-Raporu-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}.pdf`;
+
+			const firstDate = this.chartData[0]?.tarih || '-';
+			const lastDate = this.chartData[this.chartData.length - 1]?.tarih || '-';
+
+			// Logo (geçici)
+
+			// Yeşil daire
+			pdf.setFillColor(187, 28, 35);
+			pdf.circle(20, 17, 8, 'F');
+
+			// Beyaz hilal
+			pdf.setFillColor(255, 255, 255);
+			pdf.circle(18, 17, 5, 'F');
+
+			// İç boşluğu oluşturan yeşil daire
+			pdf.setFillColor(187, 28, 35);
+			pdf.circle(20.5, 17, 5, 'F');
+
+			// Başlığın soluna küçük yazı
+			pdf.setFontSize(10);
+			pdf.setTextColor(39, 174, 96);
+			pdf.text('Hilal Insani Yardim', 32, 14);
+
+			pdf.setFontSize(10);
+			pdf.setTextColor(90, 90, 90);
+			pdf.text('Dernegi', 32, 20);
+
+			// Başlık
+
+			pdf.setFontSize(18);
+
+			pdf.text(this.fixTR('Kurban Bağış Raporu'), 148, 16, { align: 'center' });
+
+			// RAPOR TARİHİ
+
+			pdf.setFontSize(10);
+
+			pdf.setTextColor(120);
+
+			pdf.text(this.fixTR(reportDate), 285, 16, { align: 'right' });
+
+			// ANALİZ ARALIĞI
+
+			pdf.text(
+				this.fixTR(`Rapor Araligi : ${firstDate} - ${lastDate}`),
+				285,
+				23,
+				{ align: 'right' }
+			);
+
+			// ==========================
+			// KARTLAR
+			// ==========================
+
+			const cards = [
+				{
+					title: 'Toplam Bagis',
+					value: this.summary.totalMoney.toLocaleString('tr-TR') + ' TRY',
+				},
+
+				{
+					title: 'Toplam Kurban',
+					value: this.summary.totalCount.toString(),
+				},
+
+				{
+					title: 'Gunluk Ortalama',
+					value: this.summary.average.toFixed(1),
+				},
+
+				{
+					title: 'En Yogun Gun',
+					value: this.summary.bestDay,
+				},
+			];
+
+			let x = 12;
+
+			cards.forEach((card) => {
+				pdf.setFillColor(250, 250, 250);
+
+				pdf.setDrawColor(225);
+
+				pdf.roundedRect(x, 32, 65, 26, 3, 3, 'FD');
+
+				pdf.setFontSize(9);
+
+				pdf.setTextColor(120);
+
+				pdf.text(this.fixTR(card.title), x + 5, 40);
+
+				pdf.setFontSize(17);
+
+				pdf.setTextColor(35);
+
+				pdf.text(this.fixTR(card.value), x + 5, 51);
+
+				x += 69;
+			});
+			// ------------------------------------------------
+			// GÜNLÜK KURBAN ADEDİ
+			// ------------------------------------------------
+
+			let y = 72;
+const pageHeight = pdf.internal.pageSize.getHeight();
+		// ------------------------------------------------
+// GÜNLÜK KURBAN ADEDİ
+// ------------------------------------------------
+
+pdf.setFontSize(13);
+pdf.setTextColor(30);
+pdf.text(this.fixTR("Gunluk Kurban Adedi"),12,y);
+
+y+=8;
+
+const maxAdet=Math.max(...this.chartData.map(x=>x.adet));
+
+this.chartData.forEach(item=>{
+if (y + 8 > pageHeight - 15) {
+
+    pdf.addPage();
+
+    y = 20;
+
+    pdf.setFontSize(13);
+    pdf.setTextColor(30);
+
+    pdf.text(
+        this.fixTR("Gunluk Kurban Adedi (Devam)"),
+        12,
+        y
+    );
+
+    y += 8;
+}
+const chartX = 75;
+const chartWidth = 150;
+
+const w = (item.adet / maxAdet) * chartWidth;
+    pdf.setFontSize(8);
+    pdf.setTextColor(90);
+
+pdf.text(item.tarih,18,y+3);
+    pdf.setFillColor(
+        item.adet===maxAdet
+            ? 46
+            : 184,
+
+        item.adet===maxAdet
+            ? 125
+            : 230,
+
+        item.adet===maxAdet
+            ? 50
+            : 184
+    );
+
+    pdf.roundedRect(chartX,y,w,4,1,1,"F");
+
+    pdf.setTextColor(20);
+
+    pdf.text(
+        String(item.adet),
+        chartX + chartWidth + 8,
+        y+3
+    );
+
+    y+=6;
+
+});
+
+y+=6;
+
+// ------------------------------------------------
+// GÜNLÜK KURBAN TUTARI
+// ------------------------------------------------
+
+pdf.setFontSize(13);
+pdf.setTextColor(30);
+
+pdf.text(this.fixTR("Gunluk Kurban Tutari"),12,y);
+
+y+=8;
+
+const maxMoney=Math.max(...this.chartData.map(x=>x.tutar));
+
+this.chartData.forEach(item=>{
+if (y + 8 > pageHeight - 15) {
+
+    pdf.addPage();
+
+    y = 20;
+
+    pdf.setFontSize(13);
+    pdf.setTextColor(30);
+
+    pdf.text(
+        this.fixTR("Gunluk Kurban Tutari (Devam)"),
+        12,
+        y
+    );
+
+    y += 8;
+}
+    const chartX = 75;
+const chartWidth = 150;
+
+const w = (item.tutar / maxMoney) * chartWidth;
+
+    pdf.setFontSize(8);
+    pdf.setTextColor(90);
+
+    pdf.text(item.tarih,18,y+3);
+
+    pdf.setFillColor(
+        item.tutar===maxMoney
+            ? 46
+            : 184,
+
+        item.tutar===maxMoney
+            ? 125
+            : 230,
+
+        item.tutar===maxMoney
+            ? 50
+            : 184
+    );
+
+   pdf.roundedRect(chartX,y,w,4,1,1,"F");
+
+    pdf.setTextColor(20);
+
+    pdf.text(
+        item.tutar.toLocaleString("tr-TR")+" TRY",
+        chartX + chartWidth + 8,
+        y+3
+    );
+
+    y+=6;
+
+});
+
+		// ------------------------------------------------
+// GÜNLÜK DETAYLAR
+// ------------------------------------------------
+
+y += 15;
+
+pdf.setFontSize(13);
+
+pdf.setTextColor(30);
+
+pdf.text(
+    this.fixTR("Gunluk Detaylar"),
+    12,
+    y
+);
+
+y += 10;
+
+// Başlık satırı
+
+pdf.setFillColor(245);
+
+pdf.setDrawColor(220);
+
+pdf.roundedRect(12, y - 5, 270, 8, 1, 1, "FD");
+
+pdf.setFontSize(9);
+
+pdf.setTextColor(70);
+
+pdf.text("Tarih", 18, y);
+
+pdf.text("Kurban Adedi", 70, y);
+
+pdf.text("Toplam Bagis", 140, y);
+
+y += 8;
+
+// Veriler
+
+this.chartData.forEach(item => {
+
+    if (y > 190) {
+
+        pdf.addPage();
+
+        y = 20;
+
+        pdf.setFillColor(245);
+
+        pdf.setDrawColor(220);
+
+        pdf.roundedRect(12, y - 5, 270, 8, 1, 1, "FD");
+
+        pdf.setFontSize(9);
+
+        pdf.setTextColor(70);
+
+        pdf.text("Tarih", 18, y);
+
+        pdf.text("Kurban Adedi", 70, y);
+
+        pdf.text("Toplam Bagis", 140, y);
+
+        y += 8;
+    }
+
+    pdf.setDrawColor(235);
+
+    pdf.line(12, y + 2, 282, y + 2);
+
+    pdf.setFontSize(9);
+
+    pdf.setTextColor(30);
+
+    pdf.text(item.tarih, 18, y);
+
+    pdf.text(
+        item.adet.toLocaleString("tr-TR"),
+        70,
+        y
+    );
+
+    pdf.text(
+        item.tutar.toLocaleString("tr-TR") + " TRY",
+        140,
+        y
+    );
+
+    y += 7;
+
+});
+
+			pdf.save(fileName);
+		},
+
+
+		getFilteredData(day) {
+			if (day == 'all') return [...this.chartData];
+
+			const last = this.chartData[this.chartData.length - 1];
+
+			const d = last.tarih.split('.');
+
+			const lastDate = new Date(d[2], d[1] - 1, d[0]);
+
+			const start = new Date(lastDate);
+
+			start.setDate(start.getDate() - parseInt(day) + 1);
+
+			return this.chartData.filter((item) => {
+				const p = item.tarih.split('.');
+
+				const date = new Date(p[2], p[1] - 1, p[0]);
+
+				return date >= start;
+			});
+		},
+		html() {
+			return `
+<div id="fm-kurban-button">
+
+    <i class="fa fa-bar-chart"></i>
+
+    <span>
+        Kurban
+    </span>
+
+</div>
+
+<div id="fm-kurban-popup">
+
+<div class="fm-kurban-window">
+
+<div class="fm-kurban-header">
+
+<div>
+
+<div class="fm-kurban-title">
+<i class="fa fa-sheep"></i>
+Kurban Bağış İstatistikleri
+</div>
+
+<div class="fm-kurban-subtitle">
+</div>
+
+</div>
+
+<div class="fm-kurban-actions">
+
+    <button id="fm-download-pdf">
+        <i class="fa fa-download"></i>
+        PDF İndir
+    </button>
+
+</div>
+<div class="fm-kurban-close">
+<i class="fa fa-times"></i>
+</div>
+
+</div>
+
+<div class="fm-kurban-cards">
+
+<div class="fm-card">
+
+<div class="fm-card-icon green">
+<i class="fa fa-sheep"></i>
+</div>
+
+<div class="fm-card-right">
+
+<div class="fm-card-title">
+Toplam Kurban
+</div>
+
+<div
+id="fm-total-money"
+class="fm-card-value">
+0 TRY
+</div>
+
+<div class="fm-card-desc">
+Toplam Bağış
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="fm-card">
+
+<div class="fm-card-icon blue">
+<i class="fa fa-gift"></i>
+</div>
+
+<div class="fm-card-right">
+
+<div class="fm-card-title">
+Toplam Adet
+</div>
+
+<div
+id="fm-total-count"
+class="fm-card-value">
+0
+</div>
+
+<div class="fm-card-desc">
+Küçükbaş
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="fm-card">
+
+<div class="fm-card-icon purple">
+<i class="fa fa-line-chart"></i>
+</div>
+
+<div class="fm-card-right">
+
+<div class="fm-card-title">
+Günlük Ortalama
+</div>
+
+<div
+id="fm-average"
+class="fm-card-value">
+0
+</div>
+
+<div class="fm-card-desc">
+Adet
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="fm-card">
+
+<div class="fm-card-icon orange">
+<i class="fa fa-bolt"></i>
+</div>
+
+<div class="fm-card-right">
+
+<div class="fm-card-title">
+En Yüksek Gün
+</div>
+
+<div
+id="fm-best-day"
+class="fm-card-value">
+-
+</div>
+
+<div
+id="fm-best-count"
+class="fm-card-desc">
+0 Adet
+</div>
+
+</div>
+
+</div>
+
+</div>
+
+<div class="fm-chart-row">
+
+    <div class="fm-chart">
+
+        <div class="fm-chart-title-row">
+
+            <div class="fm-chart-title">
+                Günlük Kurban Adedi
+            </div>
+
+            <div class="fm-chart-filter" data-type="count">
+
+                <button class="active" data-day="all">Hepsi</button>
+                <button data-day="7">7 Gün</button>
+                <button data-day="14">14 Gün</button>
+                <button data-day="30">1 Ay</button>
+
+            </div>
+
+        </div>
+
+        <div class="fm-chart-scroll">
+    <div id="fm-chart-count"></div>
+</div>
+
+    </div>
+
+
+    <div class="fm-chart">
+
+        <div class="fm-chart-title-row">
+
+            <div class="fm-chart-title">
+                Günlük Kurban Tutarı
+            </div>
+
+            <div class="fm-chart-filter" data-type="money">
+
+                <button class="active" data-day="all">Hepsi</button>
+                <button data-day="7">7 Gün</button>
+                <button data-day="14">14 Gün</button>
+                <button data-day="30">1 Ay</button>
+
+            </div>
+
+        </div>
+
+        <div class="fm-chart-scroll">
+    <div id="fm-chart-money"></div>
+</div>
+
+    </div>
+
+</div>
+
+</div>
+
+</div>
+`;
+		},
+	};
+
+	KurbanStats.init();
+})();
