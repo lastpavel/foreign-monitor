@@ -2867,7 +2867,6 @@ class="fm-card-desc">
 
 
 
-
 (function () {
 
     const WP_ICON = "https://www.hilalinsaniyardim.org/files/2024/05/wp.png";
@@ -2892,11 +2891,16 @@ class="fm-card-desc">
 
             if (div.querySelector(".fm-wa")) return;
 
-            const match = div.textContent.match(/\+\d[\d\s]*/);
+            const match = div.textContent.match(/(\+?\d[\d\s()-]{7,})/);
 
             if (!match) return;
 
-            const phone = match[0].replace(/\D/g, "");
+            let phone = match[0].replace(/\D/g, "");
+
+// Başında + veya ülke kodu yoksa Türkiye kabul et
+if (!phone.startsWith("90") && phone.length == 10) {
+    phone = "90" + phone;
+}
 
             const a = doc.createElement("a");
 
@@ -2955,4 +2959,3 @@ class="fm-card-desc">
     setInterval(addWhatsapp, 1500);
 
 })();
-
