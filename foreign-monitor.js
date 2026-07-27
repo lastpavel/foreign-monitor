@@ -2864,3 +2864,95 @@ class="fm-card-desc">
 
 	KurbanStats.init();
 })();
+
+
+
+
+(function () {
+
+    const WP_ICON = "https://www.hilalinsaniyardim.org/files/2024/05/wp.png";
+
+    function addWhatsapp() {
+
+        const iframe = document.querySelector(
+            'iframe[id*="layout_iframe_5_app-donations"]'
+        );
+
+        if (!iframe) return;
+
+        const doc =
+            iframe.contentDocument ||
+            iframe.contentWindow.document;
+
+        if (!doc) return;
+
+        doc.querySelectorAll("div").forEach(div => {
+
+            if (!div.textContent.includes("GSM (Kişisel)")) return;
+
+            if (div.querySelector(".fm-wa")) return;
+
+            const match = div.textContent.match(/\+\d[\d\s]*/);
+
+            if (!match) return;
+
+            const phone = match[0].replace(/\D/g, "");
+
+            const a = doc.createElement("a");
+
+            a.href = "https://wa.me/" + phone;
+            a.target = "_blank";
+            a.className = "fm-wa";
+
+            a.style.cssText = `
+                margin-left:6px;
+                display:inline-flex;
+                vertical-align:middle;
+                pointer-events:auto;
+            `;
+
+            a.addEventListener("click", function (e) {
+
+                e.preventDefault();
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+
+                window.open(this.href, "_blank");
+
+            }, true);
+
+            const img = doc.createElement("img");
+
+            img.src = WP_ICON;
+
+            img.style.cssText = `
+                width:40px;
+                height:40px;
+                cursor:pointer;
+                display:block;
+            `;
+
+            img.addEventListener("click", function (e) {
+
+                e.preventDefault();
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+
+                window.open(a.href, "_blank");
+
+            }, true);
+
+            a.appendChild(img);
+
+            div.appendChild(a);
+
+        });
+
+    }
+
+    addWhatsapp();
+
+    setInterval(addWhatsapp, 1500);
+
+})();
+
