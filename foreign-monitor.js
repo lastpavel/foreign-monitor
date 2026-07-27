@@ -2867,3 +2867,184 @@ class="fm-card-desc">
 
 
 
+
+(function () {
+
+    const WP_ICON = "https://www.hilalinsaniyardim.org/files/2024/05/wp.png";
+
+    function createError(doc, text) {
+
+        const span = doc.createElement("span");
+
+        span.className = "fm-wa-error";
+
+        span.textContent = text;
+
+        span.style.cssText = `
+            margin-left:8px;
+            display:inline-flex;
+            align-items:center;
+            justify-content:center;
+            height:22px;
+            padding:0 10px;
+            border-radius:999px;
+            background:#d93025;
+            color:#fff;
+            font-size:11px;
+            font-weight:700;
+            white-space:nowrap;
+        `;
+
+        return span;
+
+    }
+
+    function addWhatsapp() {
+
+        const iframe = document.querySelector(
+            'iframe[id*="layout_iframe_5_app-donations"]'
+        );
+
+        if (!iframe) return;
+
+        const doc =
+            iframe.contentDocument ||
+            iframe.contentWindow.document;
+
+        if (!doc) return;
+
+        doc.querySelectorAll('tr[onclick*="edit_order"]').forEach(tr => {
+
+            // Daha önce işlendi mi?
+            if (tr.dataset.fmWhatsapp == "1") return;
+
+            tr.dataset.fmWhatsapp = "1";
+
+            // GSM alanını bul
+            const gsmDiv = [...tr.querySelectorAll("div")]
+                .find(div => div.textContent.includes("GSM (Kişisel)"));
+
+            // GSM alanı yoksa, sadece GSM sütunundaki --- için hata göster
+            if (!gsmDiv) {
+
+                const tdList = tr.querySelectorAll("td");
+
+                tdList.forEach(td => {
+
+                    if (td.textContent.trim() === "---" &&
+                        !td.querySelector(".fm-wa-error")) {
+
+                        td.appendChild(
+                            createError(doc, "WhatsApp Yok")
+                        );
+
+                    }
+
+                });
+
+                return;
+
+            }
+
+            let text = gsmDiv.textContent
+                .replace("GSM (Kişisel)", "")
+                .replace(":", "")
+                .trim();
+
+            if (text === "" || text === "---") {
+
+                gsmDiv.appendChild(
+                    createError(doc, "WhatsApp Yok")
+                );
+
+                return;
+
+            }
+
+            let phone = text.replace(/\D/g, "");
+
+            // Türkiye numarası düzelt
+            if (phone.startsWith("90")) {
+
+                phone = phone.substring(2);
+
+            } else if (phone.startsWith("0")) {
+
+                phone = phone.substring(1);
+
+            }
+
+            const isTurkish = /^[5]/.test(phone);
+
+            if (isTurkish) {
+
+                if (phone.length !== 10) {
+
+                    gsmDiv.appendChild(
+                        createError(doc, "Hatali Numara")
+                    );
+
+                    return;
+
+                }
+
+                phone = "90" + phone;
+
+            }
+
+            const a = doc.createElement("a");
+
+            a.href = "https://wa.me/" + phone;
+            a.target = "_blank";
+            a.className = "fm-wa";
+
+            a.style.cssText = `
+                margin-left:8px;
+                display:inline-flex;
+                vertical-align:middle;
+            `;
+
+            a.addEventListener("click", function (e) {
+
+                e.preventDefault();
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+
+                window.open(this.href, "_blank");
+
+            }, true);
+
+            const img = doc.createElement("img");
+
+            img.src = WP_ICON;
+
+            img.style.cssText = `
+                width:45px;
+                height:45px;
+                cursor:pointer;
+                display:block;
+            `;
+
+            img.addEventListener("click", function (e) {
+
+                e.preventDefault();
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+
+                window.open(a.href, "_blank");
+
+            }, true);
+
+            a.appendChild(img);
+
+            gsmDiv.appendChild(a);
+
+        });
+
+    }
+
+    addWhatsapp();
+
+    setInterval(addWhatsapp, 1500);
+
+})();
