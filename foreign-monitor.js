@@ -3045,6 +3045,6 @@ class="fm-card-desc">
 
     addWhatsapp();
 
-    setInterval(addWhatsapp, 1500);
+    setInterval(addWhatsapp, 4000);
 
 })();
