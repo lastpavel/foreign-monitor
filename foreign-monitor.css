@@ -781,3 +781,30 @@ div#fm-chart-count *,
     margin-right:6px !important;
 
 }
+
+
+
+#notifications_icon i.fas.fa-bell-on {
+    color: red!important;
+        animation: pulse-effect1 2s infinite !important;
+        position: relative;
+}
+
+#notifications_icon i.fas.fa-bell-on:before {
+    position: absolute;
+    content: "BİLDİRİM GELDİ";
+    background: firebrick;
+    top: 50%;
+    right: 100px;
+    transform: translateY(-50%);
+    color: white;
+    white-space: nowrap;
+    z-index: 999999999 !important;
+    padding: 0 10px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-family: 'Open Sans';
+      animation: pulse-effect1 2s infinite !important;
+}
+
+@keyframes pulse-effect1{0%{box-shadow:0 0 0 0 rgba(255, 97, 0, 0.7);}70%{box-shadow:0 0 0 10px rgba(255, 97, 0, 0);}100%{box-shadow:0 0 0 0 rgba(255, 97, 0, 0);}}
