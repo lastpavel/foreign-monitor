@@ -790,7 +790,7 @@ div#fm-chart-count *,
         position: relative;
 }
 
-#notifications_icon i.fas.fa-bell-on:before {
+#notifications_icon i.fas.fa-bell-on:after {
     position: absolute;
     content: "BİLDİRİM GELDİ";
     background: firebrick;
