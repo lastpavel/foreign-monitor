@@ -3065,3 +3065,614 @@ class="fm-card-desc">
     setInterval(addWhatsapp, 4000);
 
 })();
+
+
+/* Hilal browser certificate module */
+(function () {
+    'use strict';
+    window.__fmCertificates?.destroy();
+
+    const ASSET_BASE = 'https://raw.githubusercontent.com/lastpavel/foreign-monitor/main/assets/certificate/';
+    const ORIGINAL_BASE = 'https://bagis.digitalmedya.net/wp-content/uploads/2026/12/';
+    const STORAGE_KEY = 'hilal-certificate-design-v1';
+    const defaults = {
+        background: ORIGINAL_BASE + 'sertifika-yeni.webp',
+        logo: ORIGINAL_BASE + 'logo-sertifika-hilal.webp',
+        left: ORIGINAL_BASE + 'sol-serfika-icon.webp',
+        right: ORIGINAL_BASE + 'sag-serfika-icon.webp',
+        title: 'Bağış Sertifikası',
+        body: 'Sayın {isim}, {tutar} bağışınızla projemize katkı sunduğunuz için çok teşekkür ederiz.',
+        footer: 'Hep daha iyiye - {kurum}',
+        institution: 'Hilal İnsani Yardım Derneği'
+    };
+    const defaultMessage = 'Merhaba {isim},\n{kurum} için yaptığınız {tarih} tarihli {tutar} bağışınız için teşekkür ederiz.\nBağış kodu: {bagis_no}\nBağış tarihi: {tarih}\nBağış sertifikanız ektedir.\nAllah Hayrınızı İzzeti İkramında Kabul Eylesin.\n{kurum}';
+    let settings = { ...defaults };
+    try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+        if (saved && typeof saved === 'object') {
+            for (const key of Object.keys(defaults)) {
+                if (typeof saved[key] === 'string') settings[key] = saved[key];
+            }
+        }
+    } catch { /* Storage may be disabled. */ }
+
+    const imageCache = new Map();
+    let fontsPromise, pdfLibraryPromise;
+    let currentRow = null;
+    let pdfFile = null;
+    let pdfUrl = '';
+    let pdfFields = null;
+    let generation = 0;
+    let busy = false;
+    let previousFocus = null;
+    let designDialog, manualDialog, designForm, manualForm, status;
+    let calendar, calendarButton, calendarView;
+    const ownedButtons = new Set();
+    const nowText = () => {
+        const now = new Date();
+        return `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`;
+    };
+    const escapePattern = /\{(isim|tutar|kurum|bagis_no|tarih)\}/g;
+    const replaceFields = (text, fields) => text.replace(escapePattern, (_, key) => fields[key] || '');
+
+    function cleanCell(cell) {
+        if (!cell) return '';
+        const copy = cell.cloneNode(true);
+        copy.querySelectorAll('.small, .fm-cert-open, .fm-wa, .fm-wa-error').forEach(node => node.remove());
+        return copy.textContent.replace(/\s+/g, ' ').trim();
+    }
+
+    function parseMoney(text) {
+        const match = text.replace(/\u00a0/g, ' ').trim().match(/^(?:₺|€|\$|£)?\s*([\d][\d.,\s]*)\s*(TRY|TL|EUR|USD|GBP|₺|€|\$|£)?$/i);
+        if (!match) return null;
+        let amount = match[1].replace(/\s/g, '');
+        if (amount.includes(',')) amount = amount.replace(/\./g, '').replace(',', '.');
+        else if (/^\d{1,3}(?:\.\d{3})+$/.test(amount)) amount = amount.replace(/\./g, '');
+        const currencyMatch = text.match(/TRY|TL|EUR|USD|GBP|₺|€|\$|£/i);
+        const currency = ({ TL: 'TRY', '₺': 'TRY', '€': 'EUR', '$': 'USD', '£': 'GBP' })[currencyMatch?.[0].toUpperCase()] || currencyMatch?.[0].toUpperCase() || '';
+        if (!/^\d+(?:\.\d{1,2})?$/.test(amount) || !currency) return null;
+        return { amount, currency };
+    }
+
+    function rowData(row) {
+        const cells = [...row.cells];
+        const finalCell = cells.find(cell => cell.classList.contains('money')) || cells[cells.length - 1];
+        const money = parseMoney(cleanCell(finalCell));
+        const dateCell = finalCell?.previousElementSibling?.previousElementSibling;
+        const date = cleanCell(dateCell).match(/\b\d{2}\.\d{2}\.\d{4}\b/)?.[0] || '';
+        const phoneContainer = cells[5]?.querySelector('div');
+        const phoneText = [...(phoneContainer?.childNodes || [])].filter(node => node.nodeType === 3).map(node => node.textContent).join(' ');
+        let phone = phoneText.replace(/[^\d+]/g, '');
+        if (!phone) {
+            const link = row.querySelector('a.fm-wa');
+            try { phone = new URL(link.href).pathname.replace(/\D/g, ''); } catch { /* Leave editable. */ }
+        }
+        if (phone.startsWith('00')) phone = '+' + phone.slice(2);
+        else if (/^05\d{9}$/.test(phone)) phone = '+90' + phone.slice(1);
+        else if (/^5\d{9}$/.test(phone)) phone = '+90' + phone;
+        else if (phone && !phone.startsWith('+')) phone = '+' + phone;
+        return {
+            name: cleanCell(cells[2]),
+            number: cleanCell(cells[3]),
+            date,
+            amount: money?.amount || '',
+            currency: money?.currency || '',
+            phone
+        };
+    }
+
+    function safeUrl(value) {
+        const url = new URL(value.trim());
+        if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Görsel bağlantısı HTTPS olmalıdır.');
+        return url.href;
+    }
+
+    function assetUrl(value) {
+        const url = safeUrl(value);
+        for (const key of ['background', 'logo', 'left', 'right']) {
+            if (url === defaults[key]) return ASSET_BASE + url.split('/').pop();
+        }
+        return url;
+    }
+
+    function loadImage(value) {
+        const url = assetUrl(value);
+        if (imageCache.has(url)) return imageCache.get(url);
+        const request = new Promise((resolve, reject) => {
+            const image = new Image();
+            image.crossOrigin = 'anonymous';
+            const timeout = setTimeout(() => { image.src = ''; reject(new Error('Görsel yükleme süresi doldu.')); }, 20000);
+            image.onload = () => {
+                clearTimeout(timeout);
+                if (!image.naturalWidth || image.naturalWidth * image.naturalHeight > 24000000) {
+                    reject(new Error('Görsel boyutu geçersiz veya çok büyük.'));
+                } else resolve(image);
+            };
+            image.onerror = () => { clearTimeout(timeout); reject(new Error('Görsel yüklenemedi. Bağlantıyı ve sitenin CORS iznini kontrol edin.')); };
+            image.src = url;
+        });
+        imageCache.set(url, request);
+        request.catch(() => imageCache.delete(url));
+        return request;
+    }
+
+    function loadFonts() {
+        if (!fontsPromise) {
+            fontsPromise = Promise.all([
+                ['Regular', '400', 'normal'], ['Bold', '700', 'normal'],
+                ['Italic', '400', 'italic'], ['BoldItalic', '700', 'italic']
+            ].map(async ([name, weight, style]) => {
+                const face = new FontFace('HilalCertificateSerif', `url("${ASSET_BASE}PT_Serif-Web-${name}.ttf")`, { weight, style });
+                await face.load();
+                document.fonts.add(face);
+            })).catch(error => { fontsPromise = null; throw new Error('Sertifika yazı tipi yüklenemedi. ' + error.message); });
+        }
+        return fontsPromise;
+    }
+
+    function loadPdfLibrary() {
+        if (window.jspdf?.jsPDF) return Promise.resolve();
+        if (!pdfLibraryPromise) {
+            pdfLibraryPromise = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                const timeout = setTimeout(() => { script.remove(); reject(new Error('PDF kitaplığı yükleme süresi doldu.')); }, 20000);
+                script.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+                script.onload = () => { clearTimeout(timeout); if (window.jspdf?.jsPDF) resolve(); else reject(new Error('PDF kitaplığı başlatılamadı.')); };
+                script.onerror = () => { clearTimeout(timeout); script.remove(); reject(new Error('PDF kitaplığı yüklenemedi.')); };
+                document.head.appendChild(script);
+            }).catch(error => { pdfLibraryPromise = null; throw error; });
+        }
+        return pdfLibraryPromise;
+    }
+
+    function validDate(value) {
+        const parts = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(value);
+        if (!parts) return null;
+        const date = new Date(0);
+        date.setHours(12, 0, 0, 0);
+        date.setFullYear(+parts[3], +parts[2] - 1, +parts[1]);
+        return date.getDate() === +parts[1] && date.getMonth() === +parts[2] - 1 && date.getFullYear() === +parts[3] ? date : null;
+    }
+
+    function documentFields() {
+        const fields = manualForm.elements;
+        const name = fields.name.value.trim();
+        const number = fields.number.value.trim();
+        const date = fields.date.value.trim();
+        const rawAmount = fields.amount.value.trim().replace(',', '.');
+        if (!name || !number || !validDate(date)) throw new Error('İsim, bağış kodu ve geçerli bir tarih girin.');
+        if (!/^\d+(?:\.\d{1,2})?$/.test(rawAmount) || !Number.isFinite(Number(rawAmount)) || Number(rawAmount) <= 0) throw new Error('Sıfırdan büyük, en fazla iki ondalıklı bir tutar girin.');
+        if (!['TRY', 'EUR', 'USD', 'GBP'].includes(fields.currency.value)) throw new Error('Para birimini seçin.');
+        const amount = Number(rawAmount).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + fields.currency.value;
+        return { isim: name, bagis_no: number, tarih: date, tutar: amount, kurum: settings.institution };
+    }
+
+    function say(message, error = false) {
+        status.textContent = message;
+        status.classList.toggle('is-error', error);
+    }
+
+    function clearPdf() {
+        generation++;
+        if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+        pdfUrl = '';
+        pdfFile = null;
+        pdfFields = null;
+        if (manualDialog) {
+            for (const action of ['download', 'whatsapp', 'share']) manualDialog.querySelector(`[data-action="${action}"]`).disabled = true;
+        }
+    }
+
+    function wrapText(ctx, text, width) {
+        const lines = [];
+        for (const paragraph of text.split('\n')) {
+            let line = '';
+            for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+                if (ctx.measureText(word).width > width) {
+                    if (line) { lines.push(line); line = ''; }
+                    for (const char of word) {
+                        if (line && ctx.measureText(line + char).width > width) { lines.push(line); line = char; }
+                        else line += char;
+                    }
+                } else if (line && ctx.measureText(line + ' ' + word).width > width) { lines.push(line); line = word; }
+                else line += (line ? ' ' : '') + word;
+            }
+            lines.push(line);
+        }
+        return lines;
+    }
+
+    async function renderCertificate(fields, body) {
+        const [background, logo, left, right] = await Promise.all([
+            ...['background', 'logo', 'left', 'right'].map(key => loadImage(settings[key])),
+            loadFonts(), loadPdfLibrary()
+        ]);
+        const canvas = document.createElement('canvas');
+        const scale = 200 / 25.4;
+        canvas.width = 2339;
+        canvas.height = 1654;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Tarayıcı sertifika çizimini desteklemiyor.');
+        ctx.scale(scale, scale);
+        ctx.fillStyle = '#fff6e9';
+        ctx.fillRect(0, 0, 297, 210);
+        ctx.drawImage(background, 0, 0, 297, 210);
+
+        function imageContain(image, x, y, w, h) {
+            const factor = Math.min(w / image.naturalWidth, h / image.naturalHeight);
+            const iw = image.naturalWidth * factor, ih = image.naturalHeight * factor;
+            ctx.drawImage(image, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih);
+        }
+        function text(value, x, y, w, h, size, weight = '400', style = 'normal', color = '#75131b', maxLines = 1, boldAmount = false) {
+            let fontSize = size * 25.4 / 72;
+            let lines;
+            const setFont = (fontWeight = weight) => { ctx.font = `${style} ${fontWeight} ${fontSize}px HilalCertificateSerif`; };
+            const measure = line => {
+                if (!boldAmount) { setFont(); return ctx.measureText(line).width; }
+                return line.split(fields.tutar).reduce((sum, part, index) => {
+                    setFont(); sum += ctx.measureText(part).width;
+                    if (index) { setFont('700'); sum += ctx.measureText(fields.tutar).width; }
+                    return sum;
+                }, 0);
+            };
+            for (; fontSize >= 1.8; fontSize -= 0.15) {
+                setFont();
+                lines = wrapText(ctx, value, w);
+                if (lines.length <= maxLines && lines.length * fontSize * 1.2 <= h && lines.every(line => measure(line) <= w)) break;
+            }
+            if (fontSize < 1.8) throw new Error('Sertifika metni ayrılan alana sığmıyor. Metni kısaltın.');
+            ctx.fillStyle = color;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            lines.forEach((line, index) => {
+                const lineY = y + h / 2 + (index - (lines.length - 1) / 2) * fontSize * 1.2;
+                let lineX = x + (w - measure(line)) / 2;
+                if (!boldAmount) { setFont(); ctx.fillText(line, lineX, lineY); }
+                else {
+                    const chunks = line.split(fields.tutar);
+                    chunks.forEach((chunk, part) => {
+                        if (part) { setFont('700'); ctx.fillText(fields.tutar, lineX, lineY); lineX += ctx.measureText(fields.tutar).width; }
+                        setFont(); ctx.fillText(chunk, lineX, lineY); lineX += ctx.measureText(chunk).width;
+                    });
+                }
+            });
+        }
+        function line(x1, y1, x2, y2, width = 0.15) {
+            ctx.beginPath(); ctx.strokeStyle = '#c59144'; ctx.lineWidth = width;
+            ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        }
+        imageContain(logo, 124, 60, 49, 35);
+        imageContain(left, 62, 92, 24, 23);
+        imageContain(right, 211, 92, 24, 23);
+        text(replaceFields(settings.title, fields), 86, 94.5, 125, 20, 45, '700', 'italic');
+        text(fields.isim, 91, 119.2, 115, 16, 35.5, '700', 'normal', '#75131b', 2);
+        for (const [x, value, label] of [[37, fields.bagis_no, 'Bağış Numarası'], [218, fields.tarih, 'Bağış Tarihi']]) {
+            text(value, x, 121, 42, 7.5, 16, '700');
+            line(x, 129.8, x + 42, 129.8);
+            text(label, x, 131, 42, 5, 10, '400', 'normal', '#311911');
+        }
+        line(88.5, 122.5, 88.5, 135);
+        line(208.5, 122.5, 208.5, 135);
+        for (let pixel = 0; pixel < Math.round(13 * scale); pixel++) {
+            const t = pixel / (13 * scale);
+            const inset = 5 * (1 - Math.sin(Math.PI * t));
+            ctx.fillStyle = `rgb(${246 - Math.floor(5 * t)},${224 - Math.floor(8 * t)},${189 - Math.floor(9 * t)})`;
+            ctx.fillRect(94 + inset, 137.5 + pixel / scale, 109 - 2 * inset, 1 / scale + 0.02);
+        }
+        // The amount ribbon deliberately contains no institution name.
+        text(fields.tutar, 99, 139.2, 99, 10, 19, '700');
+        text(replaceFields(body, fields), 44, 154.5, 209, 15, 16, '400', 'italic', '#301913', 2, true);
+        line(88, 176, 136.5, 176, 0.35); line(160.5, 176, 209, 176, 0.35);
+        ctx.beginPath();
+        for (let i = 0; i <= 80; i++) {
+            const t = 2 * Math.PI * i / 80;
+            const x = 148.5 + 16 * Math.sin(t) ** 3 * 0.32;
+            const y = 175.5 - (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * 0.32;
+            if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+        }
+        ctx.strokeStyle = '#c18d3f'; ctx.lineWidth = 0.45; ctx.stroke();
+        for (const points of [[145, 176, 148.5, 172.7], [148.5, 172.7, 151.7, 175.5], [146, 178, 149.5, 174.5], [147.3, 179, 150.6, 175.8], [148.6, 179.8, 151.6, 177]]) line(...points, 0.3);
+        text(replaceFields(settings.footer, fields), 88, 190, 121, 11, 19, '400', 'italic', '#fff6e7');
+        line(65, 195, 87, 195, 0.35); line(210, 195, 232, 195, 0.35);
+        const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+        pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 297, 210);
+        pdf.setProperties({ title: 'Bağış Sertifikası', author: settings.institution });
+        const safeNumber = fields.bagis_no.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 60) || 'bagis';
+        return new File([pdf.output('blob')], `Hilal-Sertifika-${safeNumber}.pdf`, { type: 'application/pdf' });
+    }
+
+    function download(file) {
+        const url = URL.createObjectURL(file);
+        const link = document.createElement('a');
+        link.href = url; link.download = file.name;
+        document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+
+    function button(label, action, className = '') {
+        const node = document.createElement('button');
+        node.type = 'button'; node.textContent = label; node.dataset.action = action;
+        node.className = className;
+        return node;
+    }
+
+    function field(form, name, labelText, value, options = {}) {
+        const label = document.createElement('label');
+        label.className = 'fm-cert-field';
+        const title = document.createElement('span'); title.textContent = labelText;
+        const input = document.createElement(options.multiline ? 'textarea' : 'input');
+        input.name = name; input.value = value; input.maxLength = options.max || 300;
+        if (options.multiline) input.rows = options.rows || 3;
+        else input.type = options.type || 'text';
+        input.required = !!options.required;
+        if (options.inputMode) input.inputMode = options.inputMode;
+        label.append(title, input); form.appendChild(label);
+        return input;
+    }
+
+    function paragraph(text, className = 'fm-cert-help') {
+        const node = document.createElement('p'); node.textContent = text; node.className = className; return node;
+    }
+
+    function makeDialog(title) {
+        const dialog = document.createElement('dialog');
+        dialog.className = 'fm-cert-dialog';
+        const heading = document.createElement('header');
+        const name = document.createElement('h2'); name.textContent = title;
+        const close = button('×', 'close', 'fm-cert-close'); close.setAttribute('aria-label', 'Kapat');
+        heading.append(name, close); dialog.appendChild(heading);
+        close.onclick = () => dialog.close();
+        dialog.addEventListener('click', event => {
+            if (event.target !== dialog) return;
+            const rect = dialog.getBoundingClientRect();
+            if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+        });
+        document.body.appendChild(dialog);
+        return dialog;
+    }
+
+    function readDesign() {
+        if (!designForm.reportValidity()) return null;
+        const next = {};
+        for (const key of Object.keys(defaults)) next[key] = designForm.elements[key].value.trim();
+        for (const key of ['background', 'logo', 'left', 'right']) safeUrl(next[key]);
+        settings = next;
+        return next;
+    }
+
+    function saveDesign() {
+        if (!readDesign()) return false;
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); }
+        catch { /* A session can still use the design without persistent storage. */ }
+        return true;
+    }
+
+    function buildPanels() {
+        if (designDialog) return;
+        designDialog = makeDialog('Bağış sertifikası tasarımı');
+        designDialog.appendChild(paragraph('Tasarım ayarları bu tarayıcıda saklanır. Bağışçı bilgileri ve PDF sunucuya gönderilmez.'));
+        designForm = document.createElement('form'); designForm.className = 'fm-cert-design-form';
+        const grid = document.createElement('div'); grid.className = 'fm-cert-assets';
+        for (const [key, label] of [['background', 'Arka plan'], ['logo', 'Hilal logosu'], ['left', 'Sol ikon'], ['right', 'Sağ ikon']]) {
+            const card = document.createElement('div');
+            const image = document.createElement('img'); image.alt = label; image.loading = 'lazy'; image.referrerPolicy = 'no-referrer';
+            const input = field(card, key, label + ' bağlantısı', settings[key], { max: 2000, type: 'url', required: true });
+            card.prepend(image); grid.appendChild(card);
+            const update = () => {
+                try { image.src = safeUrl(input.value); image.hidden = false; }
+                catch { image.removeAttribute('src'); image.hidden = true; }
+            };
+            input.addEventListener('change', update); update();
+        }
+        designForm.appendChild(grid);
+        field(designForm, 'institution', 'Kurum adı', settings.institution, { max: 120, required: true });
+        field(designForm, 'title', 'Sertifika başlığı', settings.title, { max: 70, required: true });
+        field(designForm, 'body', 'Destek açıklaması', settings.body, { multiline: true, max: 300 });
+        field(designForm, 'footer', 'Alt satır', settings.footer, { max: 120 });
+        designForm.appendChild(paragraph('Kısa kodlar: {isim}  {tutar}  {kurum}  {bagis_no}  {tarih}. Ortadaki şeritte yalnızca tutar ve para birimi yer alır.'));
+        const actions = document.createElement('footer'); actions.className = 'fm-cert-actions';
+        const save = button('Tasarımı kaydet', 'save-design', 'fm-cert-primary');
+        const preview = button('Tasarımı PDF olarak önizle / indir', 'preview');
+        const manual = button('Manuel sertifika / WhatsApp', 'manual');
+        actions.append(save, preview, manual); designForm.appendChild(actions);
+        const designStatus = paragraph('', 'fm-cert-status'); designStatus.setAttribute('role', 'status'); designForm.appendChild(designStatus);
+        designDialog.appendChild(designForm);
+        designForm.onsubmit = event => event.preventDefault();
+        save.onclick = () => {
+            try { if (saveDesign()) designStatus.textContent = 'Tasarım kaydedildi. Bağışçı bilgileri saklanmadı.'; }
+            catch (error) { designStatus.textContent = error.message; }
+        };
+        manual.onclick = () => {
+            try { if (saveDesign()) openManual(); }
+            catch (error) { designStatus.textContent = error.message; }
+        };
+        preview.onclick = async () => {
+            if (preview.disabled) return;
+            try {
+                if (!saveDesign()) return;
+                preview.disabled = true; designStatus.textContent = 'Örnek PDF hazırlanıyor…';
+                const fields = { isim: 'Örnek Bağışçı', bagis_no: 'BGS-ÖRNEK', tarih: nowText(), tutar: '4.200,00 TRY', kurum: settings.institution };
+                const file = await renderCertificate(fields, settings.body);
+                if (!designDialog.isConnected || !designDialog.open) return;
+                download(file); designStatus.textContent = 'Örnek PDF indirildi.';
+            } catch (error) { designStatus.textContent = error.message; }
+            finally { preview.disabled = false; }
+        };
+        designDialog.addEventListener('close', () => { if (!manualDialog.open) previousFocus?.focus(); });
+
+        manualDialog = makeDialog('Manuel sertifika / WhatsApp');
+        manualDialog.appendChild(paragraph('Bilgiler seçtiğiniz bağış satırından alınır. Oluşturmadan önce kontrol edebilir ve değiştirebilirsiniz.'));
+        manualForm = document.createElement('form'); manualForm.className = 'fm-cert-manual-form';
+        const dataGrid = document.createElement('div'); dataGrid.className = 'fm-cert-grid';
+        field(dataGrid, 'number', 'Bağış kodu', '', { max: 40, required: true });
+        const dateInput = field(dataGrid, 'date', 'Ödeme tarihi', '', { max: 10, required: true, inputMode: 'numeric' });
+        dateInput.placeholder = 'GG.AA.YYYY';
+        const dateLabel = dateInput.parentElement; dateLabel.classList.add('fm-cert-date-field');
+        calendarButton = button('Takvim', 'calendar'); calendarButton.setAttribute('aria-expanded', 'false');
+        calendar = document.createElement('div'); calendar.className = 'fm-cert-calendar'; calendar.hidden = true;
+        calendar.setAttribute('role', 'group'); calendar.setAttribute('aria-label', 'Türkçe takvim');
+        dateLabel.append(calendarButton, calendar);
+        field(dataGrid, 'name', 'Bağışçının adı soyadı', '', { max: 120, required: true });
+        field(dataGrid, 'amount', 'Ödenen son tutar', '', { max: 25, required: true, inputMode: 'decimal' });
+        const currencyLabel = document.createElement('label'); currencyLabel.className = 'fm-cert-field';
+        const currencyTitle = document.createElement('span'); currencyTitle.textContent = 'Para birimi';
+        const currency = document.createElement('select'); currency.name = 'currency'; currency.required = true;
+        for (const code of ['', 'TRY', 'EUR', 'USD', 'GBP']) currency.add(new Option(code || 'Seçin', code));
+        currencyLabel.append(currencyTitle, currency); dataGrid.appendChild(currencyLabel);
+        manualForm.appendChild(dataGrid);
+        field(manualForm, 'body', 'Sertifika destek açıklaması', settings.body, { multiline: true, max: 300 });
+        manualForm.appendChild(paragraph('Kısa kodlar: {isim}  {tutar}  {kurum}  {bagis_no}  {tarih}'));
+        const recipientTitle = document.createElement('h3'); recipientTitle.textContent = 'WhatsApp alıcısı ve mesajı'; manualForm.appendChild(recipientTitle);
+        field(manualForm, 'phone', 'WhatsApp numarası — ülke koduyla birlikte', '', { max: 25, type: 'tel' });
+        field(manualForm, 'message', 'WhatsApp mesajı', defaultMessage, { multiline: true, max: 1000, rows: 7 });
+        manualForm.appendChild(paragraph('WhatsApp’ta Aç, hazır metni seçili numaraya açar; PDF’yi sohbete siz eklersiniz. PDF ve Metni Paylaş, desteklenen cihazlarda uygulama ve alıcı seçimini açar. Bu düğmeler mesaj göndermez ve numaranın WhatsApp hesabı olduğunu doğrulamaz.'));
+        const manualActions = document.createElement('footer'); manualActions.className = 'fm-cert-actions';
+        const generate = button('Sertifikayı oluştur', 'generate', 'fm-cert-primary'); generate.type = 'submit';
+        const downloadButton = button('İndir', 'download');
+        const whatsapp = button('WhatsApp’ta Aç', 'whatsapp');
+        const share = button('PDF ve Metni Paylaş', 'share');
+        manualActions.append(generate, downloadButton, whatsapp, share); manualForm.appendChild(manualActions);
+        status = paragraph('', 'fm-cert-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); manualForm.appendChild(status);
+        manualDialog.appendChild(manualForm); clearPdf();
+        manualDialog.addEventListener('close', () => { clearPdf(); hideCalendar(); designDialog.querySelector('[data-action="manual"]').focus(); });
+        manualDialog.addEventListener('cancel', event => { if (!calendar.hidden) { event.preventDefault(); hideCalendar(); } });
+        calendarButton.onclick = () => {
+            if (!calendar.hidden) return hideCalendar();
+            calendarView = validDate(dateInput.value) || new Date(); calendarView.setDate(1);
+            drawCalendar(); calendar.hidden = false; calendarButton.setAttribute('aria-expanded', 'true');
+        };
+        manualDialog.addEventListener('click', event => { if (!dateLabel.contains(event.target)) hideCalendar(); });
+        manualForm.addEventListener('input', event => {
+            if (['name', 'number', 'date', 'amount', 'currency', 'body'].includes(event.target.name)) {
+                clearPdf(); say('Bilgiler değişti; sertifikayı yeniden oluşturun.');
+            }
+        });
+        manualForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (busy || !manualForm.reportValidity()) return;
+            clearPdf(); const token = generation;
+            busy = true; generate.disabled = true; say('Sertifika hazırlanıyor…');
+            try {
+                const fields = documentFields();
+                const file = await renderCertificate(fields, manualForm.elements.body.value);
+                if (token !== generation || !manualDialog.open) return;
+                pdfFile = file; pdfFields = fields; pdfUrl = URL.createObjectURL(file);
+                downloadButton.disabled = false; whatsapp.disabled = false;
+                let canShare = false;
+                try { canShare = !!navigator.canShare?.({ files: [file] }); } catch { /* File sharing unsupported. */ }
+                share.disabled = !canShare;
+                share.title = canShare ? '' : 'Bu tarayıcı dosya paylaşımını desteklemiyor. PDF’yi indirip sohbete ekleyin.';
+                say('Sertifika hazır. PDF sunucuda saklanmadı.');
+            } catch (error) { if (token === generation) say(error.message, true); }
+            finally { busy = false; generate.disabled = false; }
+        });
+        downloadButton.onclick = () => {
+            if (!pdfFile || !pdfUrl) return;
+            const link = document.createElement('a'); link.href = pdfUrl; link.download = pdfFile.name;
+            document.body.appendChild(link); link.click(); link.remove();
+        };
+        whatsapp.onclick = () => {
+            if (!pdfFile || !pdfFields) return;
+            let phone = manualForm.elements.phone.value.trim();
+            if (!/^[+\d\s()-]+$/.test(phone)) return say('Telefon numarasını ülke koduyla girin.', true);
+            phone = phone.replace(/\D/g, '');
+            if (phone.startsWith('00')) phone = phone.slice(2);
+            if (!/^[1-9]\d{6,14}$/.test(phone)) return say('Telefon numarasını ülke koduyla birlikte kontrol edin.', true);
+            window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(replaceFields(manualForm.elements.message.value, pdfFields)), '_blank', 'noopener,noreferrer');
+            say('Hazır mesaj WhatsApp’ta açıldı. İndirdiğiniz PDF’yi sohbete ekleyip gönderin.');
+        };
+        share.onclick = async () => {
+            if (!pdfFile || !pdfFields || !navigator.share) return;
+            try {
+                await navigator.share({ files: [pdfFile], title: 'Bağış Sertifikası', text: replaceFields(manualForm.elements.message.value, pdfFields) });
+                say('Paylaşım ekranı kapandı. Gönderim durumunu seçtiğiniz uygulamadan kontrol edin.');
+            } catch (error) { say(error.name === 'AbortError' ? 'Paylaşım iptal edildi; PDF hazır kalır.' : 'Paylaşım açılamadı. PDF’yi indirip sohbete ekleyebilirsiniz.', error.name !== 'AbortError'); }
+        };
+    }
+
+    function hideCalendar() {
+        if (calendar) calendar.hidden = true;
+        calendarButton?.setAttribute('aria-expanded', 'false');
+    }
+
+    function drawCalendar() {
+        const months = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+        calendar.replaceChildren();
+        const head = document.createElement('div'); head.className = 'fm-cert-calendar-head';
+        const prev = button('‹', 'prev-month'), next = button('›', 'next-month');
+        prev.setAttribute('aria-label', 'Önceki ay'); next.setAttribute('aria-label', 'Sonraki ay');
+        const month = document.createElement('select'); month.setAttribute('aria-label', 'Ay');
+        months.forEach((label, index) => month.add(new Option(label, index))); month.value = calendarView.getMonth();
+        const year = document.createElement('select'); year.setAttribute('aria-label', 'Yıl');
+        for (let value = calendarView.getFullYear() - 100; value <= calendarView.getFullYear() + 20; value++) year.add(new Option(value, value));
+        year.value = calendarView.getFullYear();
+        prev.onclick = () => { calendarView.setMonth(calendarView.getMonth() - 1); drawCalendar(); };
+        next.onclick = () => { calendarView.setMonth(calendarView.getMonth() + 1); drawCalendar(); };
+        month.onchange = () => { calendarView.setMonth(+month.value); drawCalendar(); };
+        year.onchange = () => { calendarView.setFullYear(+year.value); drawCalendar(); };
+        head.append(prev, month, year, next); calendar.appendChild(head);
+        const grid = document.createElement('div'); grid.className = 'fm-cert-calendar-grid';
+        for (const label of ['Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pz']) { const cell = document.createElement('strong'); cell.textContent = label; grid.appendChild(cell); }
+        const first = new Date(calendarView); first.setDate(1);
+        const offset = (first.getDay() + 6) % 7;
+        for (let index = 0; index < 42; index++) {
+            const date = new Date(first); date.setDate(index - offset + 1);
+            const value = `${String(date.getDate()).padStart(2, '0')}.${String(date.getMonth() + 1).padStart(2, '0')}.${date.getFullYear()}`;
+            const cell = button(String(date.getDate()), 'choose-date'); cell.dataset.date = value;
+            cell.setAttribute('aria-label', `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`);
+            cell.classList.toggle('is-other-month', date.getMonth() !== first.getMonth());
+            cell.classList.toggle('is-selected', value === manualForm.elements.date.value);
+            cell.onclick = () => {
+                manualForm.elements.date.value = value;
+                manualForm.elements.date.dispatchEvent(new Event('input', { bubbles: true }));
+                hideCalendar(); calendarButton.focus();
+            };
+            grid.appendChild(cell);
+        }
+        calendar.appendChild(grid);
+    }
+
+    function openManual() {
+        clearPdf(); hideCalendar(); manualForm.reset();
+        const values = rowData(currentRow);
+        for (const key of ['name', 'number', 'date', 'amount', 'currency', 'phone']) manualForm.elements[key].value = values[key];
+        manualForm.elements.body.value = settings.body;
+        manualForm.elements.message.value = defaultMessage;
+        say('Satır bilgilerini kontrol edip sertifikayı oluşturun.');
+        manualDialog.showModal();
+    }
+
+    function scan() {
+        const iframe = fmFindDonationIframe();
+        if (!iframe) return;
+        let doc;
+        try { doc = iframe.contentDocument || iframe.contentWindow.document; } catch { return; }
+        doc.querySelectorAll('a.fm-wa').forEach(link => {
+            const row = link.closest('tr[onclick*="edit_order"]');
+            if (!row || link.parentElement.querySelector('.fm-cert-open')) return;
+            const node = doc.createElement('button');
+            node.type = 'button'; node.className = 'fm-cert-open'; node.title = 'Bağış sertifikası / WhatsApp';
+            node.setAttribute('aria-label', 'PDF bağış sertifikası hazırla');
+            node.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin-left:7px;width:38px;height:42px;border:1px solid #d4ded6;border-radius:6px;background:#fff;color:#7b1720;cursor:pointer;padding:4px;';
+            node.innerHTML = '<svg width="27" height="32" viewBox="0 0 27 32" aria-hidden="true"><path d="M5 1h11l7 7v22H5z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 1v8h7" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="1" y="16" width="25" height="11" rx="2" fill="currentColor"/><text x="13.5" y="24" text-anchor="middle" fill="white" font-size="9" font-family="Arial" font-weight="bold">PDF</text></svg>';
+            node.addEventListener('click', event => {
+                event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
+                currentRow = row; previousFocus = node; buildPanels();
+                if (!designDialog.open) designDialog.showModal();
+            }, true);
+            link.insertAdjacentElement('afterend', node); ownedButtons.add(node);
+        });
+        for (const node of ownedButtons) if (!node.isConnected) ownedButtons.delete(node);
+    }
+
+    const timer = setInterval(scan, 4000);
+    window.__fmCertificates = {
+        destroy() {
+            clearInterval(timer); clearPdf(); generation++;
+            designDialog?.remove(); manualDialog?.remove();
+            for (const node of ownedButtons) node.remove();
+            ownedButtons.clear(); imageCache.clear();
+        }
+    };
+    scan();
+})();

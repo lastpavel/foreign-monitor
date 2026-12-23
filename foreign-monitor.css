@@ -806,3 +806,101 @@ div#fm-chart-count *,
 }
 
 @keyframes pulse-effect1{0%{box-shadow:0 0 0 0 rgba(255, 97, 0, 0.7);}70%{box-shadow:0 0 0 10px rgba(255, 97, 0, 0);}100%{box-shadow:0 0 0 0 rgba(255, 97, 0, 0);}}
+
+
+
+/* Hilal browser certificates: all panel styles are scoped. */
+dialog.fm-cert-dialog {
+    box-sizing: border-box;
+    width: min(900px, calc(100vw - 32px));
+    max-width: none;
+    max-height: calc(100vh - 40px);
+    margin: auto;
+    padding: 22px;
+    border: 1px solid #d9e1d9;
+    border-radius: 12px;
+    background: #fff;
+    color: #304139;
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    overflow: auto;
+    box-shadow: 0 20px 80px #0005;
+}
+dialog.fm-cert-dialog::backdrop { background: #14251dcc; }
+.fm-cert-dialog *, .fm-cert-dialog *::before, .fm-cert-dialog *::after { box-sizing: border-box; }
+.fm-cert-dialog > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    position: sticky;
+    top: -22px;
+    z-index: 3;
+    padding: 0 0 13px;
+    margin: 0 0 16px;
+    border-bottom: 1px solid #dce3dc;
+    background: #fff;
+}
+.fm-cert-dialog h2 { margin: 0; padding: 0; font: 600 21px/1.4 "Segoe UI", sans-serif; color: #304139; }
+.fm-cert-dialog h3 { margin: 20px 0 12px; padding-top: 16px; border-top: 1px solid #e1e7df; font-size: 16px; color: #304139; }
+.fm-cert-dialog button {
+    min-height: 37px;
+    padding: 8px 12px;
+    border: 1px solid #cdd9cc;
+    border-radius: 6px;
+    color: #365133;
+    background: #f7faf5;
+    font: 500 13px/1.3 "Segoe UI", sans-serif;
+    cursor: pointer;
+}
+.fm-cert-dialog button:hover:not(:disabled) { background: #eaf1e5; }
+.fm-cert-dialog button:disabled { opacity: .5; cursor: default; }
+.fm-cert-dialog button.fm-cert-primary { color: #fff; background: #446042; border-color: #446042; }
+.fm-cert-dialog button.fm-cert-primary:hover:not(:disabled) { background: #354e33; }
+.fm-cert-dialog button.fm-cert-close { width: 35px; height: 35px; min-height: 35px; padding: 0; border: 0; border-radius: 50%; font-size: 26px; }
+.fm-cert-dialog :is(input, textarea, select) {
+    display: block;
+    width: 100%;
+    min-height: 39px;
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid #b6c1b7;
+    border-radius: 5px;
+    background: #fff;
+    color: #27352d;
+    font: 14px/1.45 "Segoe UI", sans-serif;
+}
+.fm-cert-dialog textarea { resize: vertical; }
+.fm-cert-dialog :is(input, textarea, select, button):focus-visible { outline: 2px solid #54784d; outline-offset: 2px; }
+.fm-cert-field { display: block; min-width: 0; margin: 0 0 14px; }
+.fm-cert-field > span { display: block; margin: 0 0 6px; font-weight: 600; }
+.fm-cert-assets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+.fm-cert-assets > div { padding: 10px; border: 1px solid #e0e6dc; border-radius: 7px; }
+.fm-cert-assets img { display: block; object-fit: contain; width: 100%; height: 110px; margin-bottom: 10px; background: #f5f6f1; }
+.fm-cert-assets .fm-cert-field { margin-bottom: 0; }
+.fm-cert-assets input { font-size: 12px; }
+.fm-cert-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.fm-cert-help { margin: 10px 0 15px; color: #657364; font-size: 12px; line-height: 1.65; }
+.fm-cert-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; padding: 13px 0 3px; border-top: 1px solid #dce3dc; }
+.fm-cert-status { min-height: 21px; margin: 12px 0 0; color: #365133; overflow-wrap: anywhere; }
+.fm-cert-status.is-error { color: #a52b2b; }
+.fm-cert-date-field { position: relative; }
+.fm-cert-date-field > input { padding-right: 78px; }
+.fm-cert-date-field > button { position: absolute; right: 5px; top: 31px; min-height: 29px; padding: 4px 8px; }
+.fm-cert-calendar { position: absolute; top: calc(100% - 8px); right: 0; z-index: 5; width: 300px; max-width: calc(100vw - 76px); padding: 10px; border: 1px solid #cdd9cc; border-radius: 7px; background: #fff; box-shadow: 0 6px 25px #0003; }
+.fm-cert-calendar[hidden] { display: none; }
+.fm-cert-calendar-head { display: flex; align-items: center; gap: 5px; }
+.fm-cert-calendar-head select { min-height: 30px; padding: 3px; font-size: 12px; }
+.fm-cert-calendar-head select:last-of-type { width: 76px; }
+.fm-cert-calendar-head button { min-height: 30px; padding: 4px 8px; }
+.fm-cert-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin-top: 8px; text-align: center; }
+.fm-cert-calendar-grid strong { font-size: 11px; padding: 4px 0; }
+.fm-cert-calendar-grid button { min-height: 30px; padding: 3px; border: 0; background: #fff; font-size: 12px; }
+.fm-cert-calendar-grid .is-other-month { color: #9aa499; }
+.fm-cert-calendar-grid .is-selected { color: #fff; background: #446042; }
+@media (max-width: 600px) {
+    dialog.fm-cert-dialog { padding: 16px; width: calc(100vw - 20px); max-height: calc(100vh - 20px); }
+    .fm-cert-dialog > header { top: -16px; }
+    .fm-cert-dialog h2 { font-size: 18px; }
+    .fm-cert-assets, .fm-cert-grid { grid-template-columns: 1fr; }
+    .fm-cert-actions button { flex: 1 1 145px; }
+}
