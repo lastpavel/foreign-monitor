@@ -1,3 +1,30 @@
+// Select the visible donation list without relying on changing screen IDs.
+function fmFindDonationIframe() {
+    const frames = document.querySelectorAll(
+        'iframe[id*="_app-donations"], iframe[src*="apps/app-donations"]'
+    );
+
+    for (const iframe of frames) {
+        try {
+            const rect = iframe.getBoundingClientRect();
+            const style = window.getComputedStyle(iframe);
+            if (!rect.width || !rect.height ||
+                style.visibility === 'hidden' || style.visibility === 'collapse') {
+                continue;
+            }
+
+            const doc = iframe.contentDocument || iframe.contentWindow?.document;
+            if (doc?.querySelector('#record_list')) {
+                return iframe;
+            }
+        } catch {
+            // Skip inaccessible or navigating frames; the next scan will retry.
+        }
+    }
+
+    return null;
+}
+
 (function () {
 	console.log('SCRIPT BASLADI');
 
@@ -328,9 +355,7 @@
 	async function run() {
 		const foreignList = [];
 		const reviewList = [];
-		const iframe = document.querySelector(
-			'iframe[id*="layout_iframe_5_app-donations"]'
-		);
+		const iframe = fmFindDonationIframe();
 
 		if (!iframe) return;
 
@@ -1529,9 +1554,7 @@ uploadBtn.textContent = "Yüklendi ✓";
 /*  bağış kalemi yazdırma*/
 
 async function run() {
-	const iframe = document.querySelector(
-		'iframe[id*="layout_iframe_5_app-donations"]'
-	);
+	const iframe = fmFindDonationIframe();
 
 	if (!iframe) return;
 
@@ -1636,9 +1659,7 @@ run();
 /*  yorumları bulma */
 
 async function runDonationNotes() {
-	const iframe = document.querySelector(
-		'iframe[id*="layout_iframe_5_app-donations"]'
-	);
+	const iframe = fmFindDonationIframe();
 
 	if (!iframe) return;
 
@@ -1708,9 +1729,7 @@ runDonationNotes();
 /*  satır yüksekliği arttırma*/
 
 async function fixDonationRows() {
-	const iframe = document.querySelector(
-		'iframe[id*="layout_iframe_5_app-donations"]'
-	);
+	const iframe = fmFindDonationIframe();
 
 	if (!iframe) return;
 
@@ -1751,9 +1770,9 @@ fixDonationRows();
 		},
 
 		findIframe() {
-			this.iframe = document.querySelector(
-				'iframe[id*="layout_iframe_5_app-donations"]'
-			);
+			this.iframe = fmFindDonationIframe();
+
+			this.doc = null;
 
 			if (!this.iframe) return;
 
@@ -2901,9 +2920,7 @@ class="fm-card-desc">
 
     function addWhatsapp() {
 
-        const iframe = document.querySelector(
-            'iframe[id*="layout_iframe_5_app-donations"]'
-        );
+        const iframe = fmFindDonationIframe();
 
         if (!iframe) return;
 
