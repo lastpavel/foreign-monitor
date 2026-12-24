@@ -3108,10 +3108,6 @@ class="fm-card-desc">
     let designDialog, manualDialog, designForm, manualForm, status;
     let calendar, calendarButton, calendarView;
     const ownedButtons = new Set();
-    const nowText = () => {
-        const now = new Date();
-        return `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`;
-    };
     const escapePattern = /\{(isim|tutar|kurum|bagis_no|tarih)\}/g;
     const replaceFields = (text, fields) => text.replace(escapePattern, (_, key) => fields[key] || '');
 
@@ -3234,16 +3230,18 @@ class="fm-card-desc">
         return date.getDate() === +parts[1] && date.getMonth() === +parts[2] - 1 && date.getFullYear() === +parts[3] ? date : null;
     }
 
-    function documentFields() {
-        const fields = manualForm.elements;
-        const name = fields.name.value.trim();
-        const number = fields.number.value.trim();
-        const date = fields.date.value.trim();
-        const rawAmount = fields.amount.value.trim().replace(',', '.');
+    function documentFields(values) {
+        const fields = values || Object.fromEntries(
+            ['name', 'number', 'date', 'amount', 'currency'].map(key => [key, manualForm.elements[key].value])
+        );
+        const name = fields.name.trim();
+        const number = fields.number.trim();
+        const date = fields.date.trim();
+        const rawAmount = fields.amount.trim().replace(',', '.');
         if (!name || !number || !validDate(date)) throw new Error('İsim, bağış kodu ve geçerli bir tarih girin.');
         if (!/^\d+(?:\.\d{1,2})?$/.test(rawAmount) || !Number.isFinite(Number(rawAmount)) || Number(rawAmount) <= 0) throw new Error('Sıfırdan büyük, en fazla iki ondalıklı bir tutar girin.');
-        if (!['TRY', 'EUR', 'USD', 'GBP'].includes(fields.currency.value)) throw new Error('Para birimini seçin.');
-        const amount = Number(rawAmount).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + fields.currency.value;
+        if (!['TRY', 'EUR', 'USD', 'GBP'].includes(fields.currency)) throw new Error('Para birimini seçin.');
+        const amount = Number(rawAmount).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + fields.currency;
         return { isim: name, bagis_no: number, tarih: date, tutar: amount, kurum: settings.institution };
     }
 
@@ -3450,6 +3448,7 @@ class="fm-card-desc">
     function buildPanels() {
         if (designDialog) return;
         designDialog = makeDialog('Bağış sertifikası tasarımı');
+        designDialog.classList.add('fm-cert-design-dialog');
         designDialog.appendChild(paragraph('Tasarım ayarları bu tarayıcıda saklanır. Bağışçı bilgileri ve PDF sunucuya gönderilmez.'));
         designForm = document.createElement('form'); designForm.className = 'fm-cert-design-form';
         const grid = document.createElement('div'); grid.className = 'fm-cert-assets';
@@ -3470,12 +3469,14 @@ class="fm-card-desc">
         field(designForm, 'body', 'Destek açıklaması', settings.body, { multiline: true, max: 300 });
         field(designForm, 'footer', 'Alt satır', settings.footer, { max: 120 });
         designForm.appendChild(paragraph('Kısa kodlar: {isim}  {tutar}  {kurum}  {bagis_no}  {tarih}. Ortadaki şeritte yalnızca tutar ve para birimi yer alır.'));
-        const actions = document.createElement('footer'); actions.className = 'fm-cert-actions';
+        const actions = document.createElement('div'); actions.className = 'fm-cert-actions';
         const save = button('Tasarımı kaydet', 'save-design', 'fm-cert-primary');
         const preview = button('Tasarımı PDF olarak önizle / indir', 'preview');
         const manual = button('Manuel sertifika / WhatsApp', 'manual');
-        actions.append(save, preview, manual); designForm.appendChild(actions);
-        const designStatus = paragraph('', 'fm-cert-status'); designStatus.setAttribute('role', 'status'); designForm.appendChild(designStatus);
+        actions.append(save, preview, manual);
+        const header = designDialog.querySelector('header');
+        header.insertBefore(actions, header.querySelector('.fm-cert-close'));
+        const designStatus = paragraph('', 'fm-cert-status'); designStatus.setAttribute('role', 'status'); designForm.prepend(designStatus);
         designDialog.appendChild(designForm);
         designForm.onsubmit = event => event.preventDefault();
         save.onclick = () => {
@@ -3490,11 +3491,11 @@ class="fm-card-desc">
             if (preview.disabled) return;
             try {
                 if (!saveDesign()) return;
-                preview.disabled = true; designStatus.textContent = 'Örnek PDF hazırlanıyor…';
-                const fields = { isim: 'Örnek Bağışçı', bagis_no: 'BGS-ÖRNEK', tarih: nowText(), tutar: '4.200,00 TRY', kurum: settings.institution };
+                const fields = documentFields(rowData(currentRow));
+                preview.disabled = true; designStatus.textContent = 'Seçili bağışın sertifikası hazırlanıyor…';
                 const file = await renderCertificate(fields, settings.body);
                 if (!designDialog.isConnected || !designDialog.open) return;
-                download(file); designStatus.textContent = 'Örnek PDF indirildi.';
+                download(file); designStatus.textContent = fields.bagis_no + ' sertifikası indirildi.';
             } catch (error) { designStatus.textContent = error.message; }
             finally { preview.disabled = false; }
         };

@@ -875,12 +875,17 @@ dialog.fm-cert-dialog::backdrop { background: #14251dcc; }
 .fm-cert-field > span { display: block; margin: 0 0 6px; font-weight: 600; }
 .fm-cert-assets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
 .fm-cert-assets > div { padding: 10px; border: 1px solid #e0e6dc; border-radius: 7px; }
-.fm-cert-assets img { display: block; object-fit: contain; width: 100%; height: 110px; margin-bottom: 10px; background: #f5f6f1; }
+.fm-cert-assets img { display: block; object-fit: contain; width: 100%; height: 70px; margin-bottom: 10px; background: #f5f6f1; }
 .fm-cert-assets .fm-cert-field { margin-bottom: 0; }
 .fm-cert-assets input { font-size: 12px; }
 .fm-cert-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
 .fm-cert-help { margin: 10px 0 15px; color: #657364; font-size: 12px; line-height: 1.65; }
 .fm-cert-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; padding: 13px 0 3px; border-top: 1px solid #dce3dc; }
+dialog.fm-cert-design-dialog { width: min(1180px, calc(100vw - 32px)); }
+.fm-cert-design-dialog > header { display: grid; grid-template-columns: minmax(180px, 1fr) auto 35px; }
+.fm-cert-design-dialog > header > .fm-cert-actions { margin: 0; padding: 0; border: 0; }
+.fm-cert-design-dialog > header > .fm-cert-actions button { white-space: nowrap; }
+.fm-cert-design-form > .fm-cert-status:empty { display: none; }
 .fm-cert-status { min-height: 21px; margin: 12px 0 0; color: #365133; overflow-wrap: anywhere; }
 .fm-cert-status.is-error { color: #a52b2b; }
 .fm-cert-date-field { position: relative; }
@@ -897,6 +902,12 @@ dialog.fm-cert-dialog::backdrop { background: #14251dcc; }
 .fm-cert-calendar-grid button { min-height: 30px; padding: 3px; border: 0; background: #fff; font-size: 12px; }
 .fm-cert-calendar-grid .is-other-month { color: #9aa499; }
 .fm-cert-calendar-grid .is-selected { color: #fff; background: #446042; }
+@media (max-width: 1050px) {
+    .fm-cert-design-dialog > header { grid-template-columns: 1fr 35px; }
+    .fm-cert-design-dialog > header > h2 { grid-column: 1; grid-row: 1; }
+    .fm-cert-design-dialog > header > .fm-cert-close { grid-column: 2; grid-row: 1; }
+    .fm-cert-design-dialog > header > .fm-cert-actions { grid-column: 1 / -1; grid-row: 2; }
+}
 @media (max-width: 600px) {
     dialog.fm-cert-dialog { padding: 16px; width: calc(100vw - 20px); max-height: calc(100vh - 20px); }
     .fm-cert-dialog > header { top: -16px; }
