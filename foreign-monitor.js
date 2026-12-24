@@ -3080,12 +3080,13 @@ class="fm-card-desc">
         logo: ORIGINAL_BASE + 'logo-sertifika-hilal.webp',
         left: ORIGINAL_BASE + 'sol-serfika-icon.webp',
         right: ORIGINAL_BASE + 'sag-serfika-icon.webp',
+        footerImage: ORIGINAL_BASE + 'sertifika-footer.webp',
         title: 'Bağış Sertifikası',
         body: 'Sayın {isim}, {tutar} bağışınızla projemize katkı sunduğunuz için çok teşekkür ederiz.',
         footer: 'Hep daha iyiye - {kurum}',
         institution: 'Hilal İnsani Yardım Derneği'
     };
-    const defaultMessage = 'Merhaba {isim},\n{kurum} için yaptığınız {tarih} tarihli {tutar} bağışınız için teşekkür ederiz.\nBağış kodu: {bagis_no}\nBağış tarihi: {tarih}\nBağış sertifikanız ektedir.\nAllah Hayrınızı İzzeti İkramında Kabul Eylesin.\n{kurum}';
+    const defaultMessage = 'Sayın {isim},\n{kurum} için yaptığınız {tarih} tarihli {tutar} bağışınız için teşekkür ederiz.\nBağış kodu: {bagis_no}\nBağış tarihi: {tarih}\nBağış sertifikanız ektedir.\nAllah Hayrınızı İzzeti İkramında Kabul Eylesin.\n{kurum}';
     let settings = { ...defaults };
     try {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
@@ -3169,7 +3170,7 @@ class="fm-card-desc">
 
     function assetUrl(value) {
         const url = safeUrl(value);
-        for (const key of ['background', 'logo', 'left', 'right']) {
+        for (const key of ['background', 'logo', 'left', 'right', 'footerImage']) {
             if (url === defaults[key]) return ASSET_BASE + url.split('/').pop();
         }
         return url;
@@ -3285,8 +3286,8 @@ class="fm-card-desc">
     }
 
     async function renderCertificate(fields, body) {
-        const [background, logo, left, right] = await Promise.all([
-            ...['background', 'logo', 'left', 'right'].map(key => loadImage(settings[key])),
+        const [background, logo, left, right, footerImage] = await Promise.all([
+            ...['background', 'logo', 'left', 'right', 'footerImage'].map(key => loadImage(settings[key])),
             loadFonts(), loadPdfLibrary()
         ]);
         const canvas = document.createElement('canvas');
@@ -3364,16 +3365,7 @@ class="fm-card-desc">
         // The amount ribbon deliberately contains no institution name.
         text(fields.tutar, 99, 139.2, 99, 10, 19, '700');
         text(replaceFields(body, fields), 44, 154.5, 209, 15, 16, '400', 'italic', '#301913', 2, true);
-        line(88, 176, 136.5, 176, 0.35); line(160.5, 176, 209, 176, 0.35);
-        ctx.beginPath();
-        for (let i = 0; i <= 80; i++) {
-            const t = 2 * Math.PI * i / 80;
-            const x = 148.5 + 16 * Math.sin(t) ** 3 * 0.32;
-            const y = 175.5 - (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * 0.32;
-            if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-        }
-        ctx.strokeStyle = '#c18d3f'; ctx.lineWidth = 0.45; ctx.stroke();
-        for (const points of [[145, 176, 148.5, 172.7], [148.5, 172.7, 151.7, 175.5], [146, 178, 149.5, 174.5], [147.3, 179, 150.6, 175.8], [148.6, 179.8, 151.6, 177]]) line(...points, 0.3);
+        imageContain(footerImage, 88, 168, 121, 17);
         text(replaceFields(settings.footer, fields), 88, 190, 121, 11, 19, '400', 'italic', '#fff6e7');
         line(65, 195, 87, 195, 0.35); line(210, 195, 232, 195, 0.35);
         const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
@@ -3437,7 +3429,7 @@ class="fm-card-desc">
         if (!designForm.reportValidity()) return null;
         const next = {};
         for (const key of Object.keys(defaults)) next[key] = designForm.elements[key].value.trim();
-        for (const key of ['background', 'logo', 'left', 'right']) safeUrl(next[key]);
+        for (const key of ['background', 'logo', 'left', 'right', 'footerImage']) safeUrl(next[key]);
         settings = next;
         return next;
     }
@@ -3456,8 +3448,9 @@ class="fm-card-desc">
         designDialog.appendChild(paragraph('Tasarım ayarları bu tarayıcıda saklanır. Bağışçı bilgileri ve PDF sunucuya gönderilmez.'));
         designForm = document.createElement('form'); designForm.className = 'fm-cert-design-form';
         const grid = document.createElement('div'); grid.className = 'fm-cert-assets';
-        for (const [key, label] of [['background', 'Arka plan'], ['logo', 'Hilal logosu'], ['left', 'Sol ikon'], ['right', 'Sağ ikon']]) {
+        for (const [key, label] of [['background', 'Arka plan'], ['logo', 'Hilal logosu'], ['left', 'Sol ikon'], ['right', 'Sağ ikon'], ['footerImage', 'Alt süsleme görseli']]) {
             const card = document.createElement('div');
+            if (key === 'footerImage') card.className = 'fm-cert-asset-footer';
             const image = document.createElement('img'); image.alt = label; image.loading = 'lazy'; image.referrerPolicy = 'no-referrer';
             const input = field(card, key, label + ' bağlantısı', settings[key], { max: 2000, type: 'url', required: true });
             card.prepend(image); grid.appendChild(card);

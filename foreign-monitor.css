@@ -875,6 +875,7 @@ dialog.fm-cert-dialog::backdrop { background: #14251dcc; }
 .fm-cert-field > span { display: block; margin: 0 0 6px; font-weight: 600; }
 .fm-cert-assets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
 .fm-cert-assets > div { padding: 10px; border: 1px solid #e0e6dc; border-radius: 7px; }
+.fm-cert-assets > .fm-cert-asset-footer { grid-column: 1 / -1; }
 .fm-cert-assets img { display: block; object-fit: contain; width: 100%; height: 70px; margin-bottom: 10px; background: #f5f6f1; }
 .fm-cert-assets .fm-cert-field { margin-bottom: 0; }
 .fm-cert-assets input { font-size: 12px; }
