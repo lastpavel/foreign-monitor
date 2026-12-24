@@ -3448,7 +3448,7 @@ class="fm-card-desc">
     function buildPanels() {
         if (designDialog) return;
         designDialog = makeDialog('Bağış sertifikası tasarımı');
-        designDialog.classList.add('fm-cert-design-dialog');
+        designDialog.classList.add('fm-cert-design-dialog', 'fm-cert-toolbar-dialog');
         designDialog.appendChild(paragraph('Tasarım ayarları bu tarayıcıda saklanır. Bağışçı bilgileri ve PDF sunucuya gönderilmez.'));
         designForm = document.createElement('form'); designForm.className = 'fm-cert-design-form';
         const grid = document.createElement('div'); grid.className = 'fm-cert-assets';
@@ -3502,8 +3502,10 @@ class="fm-card-desc">
         designDialog.addEventListener('close', () => { if (!manualDialog.open) previousFocus?.focus(); });
 
         manualDialog = makeDialog('Manuel sertifika / WhatsApp');
+        manualDialog.classList.add('fm-cert-toolbar-dialog');
         manualDialog.appendChild(paragraph('Bilgiler seçtiğiniz bağış satırından alınır. Oluşturmadan önce kontrol edebilir ve değiştirebilirsiniz.'));
         manualForm = document.createElement('form'); manualForm.className = 'fm-cert-manual-form';
+        manualForm.id = 'fm-cert-manual-form';
         const dataGrid = document.createElement('div'); dataGrid.className = 'fm-cert-grid';
         field(dataGrid, 'number', 'Bağış kodu', '', { max: 40, required: true });
         const dateInput = field(dataGrid, 'date', 'Ödeme tarihi', '', { max: 10, required: true, inputMode: 'numeric' });
@@ -3527,12 +3529,15 @@ class="fm-card-desc">
         field(manualForm, 'phone', 'WhatsApp numarası — ülke koduyla birlikte', '', { max: 25, type: 'tel' });
         field(manualForm, 'message', 'WhatsApp mesajı', defaultMessage, { multiline: true, max: 1000, rows: 7 });
         manualForm.appendChild(paragraph('WhatsApp’ta Aç, hazır metni seçili numaraya açar; PDF’yi sohbete siz eklersiniz. PDF ve Metni Paylaş, desteklenen cihazlarda uygulama ve alıcı seçimini açar. Bu düğmeler mesaj göndermez ve numaranın WhatsApp hesabı olduğunu doğrulamaz.'));
-        const manualActions = document.createElement('footer'); manualActions.className = 'fm-cert-actions';
+        const manualActions = document.createElement('div'); manualActions.className = 'fm-cert-actions';
         const generate = button('Sertifikayı oluştur', 'generate', 'fm-cert-primary'); generate.type = 'submit';
+        generate.setAttribute('form', manualForm.id);
         const downloadButton = button('İndir', 'download');
         const whatsapp = button('WhatsApp’ta Aç', 'whatsapp');
         const share = button('PDF ve Metni Paylaş', 'share');
-        manualActions.append(generate, downloadButton, whatsapp, share); manualForm.appendChild(manualActions);
+        manualActions.append(generate, downloadButton, whatsapp, share);
+        const manualHeader = manualDialog.querySelector('header');
+        manualHeader.insertBefore(manualActions, manualHeader.querySelector('.fm-cert-close'));
         status = paragraph('', 'fm-cert-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); manualForm.appendChild(status);
         manualDialog.appendChild(manualForm); clearPdf();
         manualDialog.addEventListener('close', () => { clearPdf(); hideCalendar(); designDialog.querySelector('[data-action="manual"]').focus(); });
@@ -3654,7 +3659,7 @@ class="fm-card-desc">
             const node = doc.createElement('button');
             node.type = 'button'; node.className = 'fm-cert-open'; node.title = 'Bağış sertifikası / WhatsApp';
             node.setAttribute('aria-label', 'PDF bağış sertifikası hazırla');
-            node.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin-left:7px;width:38px;height:42px;border:1px solid #d4ded6;border-radius:6px;background:#fff;color:#7b1720;cursor:pointer;padding:4px;';
+            node.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin-left:7px;width:38px;height:42px;border:1px solid #d4ded6;border-radius:6px;background:rgb(242 242 247);color:#7b1720;cursor:pointer;padding:4px;';
             node.innerHTML = '<svg width="27" height="32" viewBox="0 0 27 32" aria-hidden="true"><path d="M5 1h11l7 7v22H5z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 1v8h7" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="1" y="16" width="25" height="11" rx="2" fill="currentColor"/><text x="13.5" y="24" text-anchor="middle" fill="white" font-size="9" font-family="Arial" font-weight="bold">PDF</text></svg>';
             node.addEventListener('click', event => {
                 event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
