@@ -3132,11 +3132,15 @@ class="fm-card-desc">
 
     function rowData(row) {
         const cells = [...row.cells];
+        const nameCell = cells[2];
+        const boldNames = [...(nameCell?.querySelectorAll('.bold') || [])].map(cleanCell).filter(Boolean);
+        const name = boldNames.at(-1) || cleanCell(nameCell?.querySelector(':scope > div:not(.small):not(.bold)') || nameCell);
         const finalCell = cells.find(cell => cell.classList.contains('money')) || cells[cells.length - 1];
         const money = parseMoney(cleanCell(finalCell));
         const dateCell = finalCell?.previousElementSibling?.previousElementSibling;
         const date = cleanCell(dateCell).match(/\b\d{2}\.\d{2}\.\d{4}\b/)?.[0] || '';
-        const phoneContainer = cells[5]?.querySelector('div');
+        const phoneContainer = cells[5]?.querySelector('a.fm-wa')?.parentElement ||
+            [...(cells[5]?.querySelectorAll('div') || [])].find(div => div.querySelector('b')?.textContent.includes('GSM'));
         const phoneText = [...(phoneContainer?.childNodes || [])].filter(node => node.nodeType === 3).map(node => node.textContent).join(' ');
         let phone = phoneText.replace(/[^\d+]/g, '');
         if (!phone) {
@@ -3148,7 +3152,7 @@ class="fm-card-desc">
         else if (/^5\d{9}$/.test(phone)) phone = '+90' + phone;
         else if (phone && !phone.startsWith('+')) phone = '+' + phone;
         return {
-            name: cleanCell(cells[2]),
+            name,
             number: cleanCell(cells[3]),
             date,
             amount: money?.amount || '',
