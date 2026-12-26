@@ -888,6 +888,8 @@ dialog.fm-cert-toolbar-dialog { width: min(1180px, calc(100vw - 32px)); }
 .fm-cert-design-form > .fm-cert-status:empty { display: none; }
 .fm-cert-status { min-height: 21px; margin: 12px 0 0; color: #365133; overflow-wrap: anywhere; }
 .fm-cert-status.is-error { color: #a52b2b; }
+.fm-cert-warning { margin: 12px 0; color: #8a4b0a; font-weight: 600; }
+.fm-cert-warning[hidden] { display: none; }
 .fm-cert-date-field { position: relative; }
 .fm-cert-date-field > input { padding-right: 78px; }
 .fm-cert-date-field > button { position: absolute; right: 5px; top: 31px; min-height: 29px; padding: 4px 8px; }

@@ -3086,7 +3086,7 @@ class="fm-card-desc">
         footer: 'Hep daha iyiye - {kurum}',
         institution: 'Hilal İnsani Yardım Derneği'
     };
-    const defaultMessage = 'Sayın {isim},\n{kurum} için yaptığınız {tarih} tarihli {tutar} bağışınız için teşekkür ederiz.\nBağış kodu: {bagis_no}\nBağış tarihi: {tarih}\nBağış sertifikanız ektedir.\nAllah Hayrınızı İzzeti İkramında Kabul Eylesin.\n{kurum}';
+    const defaultMessage = 'Sayın {isim},\n{kurum} için yaptığınız {tarih} tarihli {tutar} bağışınız için teşekkür ederiz.\nBağış kodu: {bagis_no}\nBağış tarihi: {tarih}\nBağış sertifikanız ektedir.\nAllah Hayrınızı İzzeti İkramında Kabul Eylesin.\nwww.hilalinsaniyardim.org';
     let settings = { ...defaults };
     try {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
@@ -3107,6 +3107,7 @@ class="fm-card-desc">
     let busy = false;
     let previousFocus = null;
     let designDialog, manualDialog, designForm, manualForm, status;
+    let designWarning, manualWarning;
     let calendar, calendarButton, calendarView;
     const ownedButtons = new Set();
     const escapePattern = /\{(isim|tutar|kurum|bagis_no|tarih)\}/g;
@@ -3119,12 +3120,21 @@ class="fm-card-desc">
         return copy.textContent.replace(/\s+/g, ' ').trim();
     }
 
+    function normalizeAmount(value) {
+        const amount = String(value).trim().replace(/\s/g, '');
+        if (/^\d+$/.test(amount)) return amount;
+        if (/^\d{1,3}(?:\.\d{3})+,\d{1,2}$/.test(amount)) return amount.replace(/\./g, '').replace(',', '.');
+        if (/^\d{1,3}(?:,\d{3})+\.\d{1,2}$/.test(amount)) return amount.replace(/,/g, '');
+        if (/^\d+[.,]\d{1,2}$/.test(amount)) return amount.replace(',', '.');
+        if (/^\d{1,3}(?:\.\d{3})+$/.test(amount)) return amount.replace(/\./g, '');
+        if (/^\d{1,3}(?:,\d{3})+$/.test(amount)) return amount.replace(/,/g, '');
+        return '';
+    }
+
     function parseMoney(text) {
         const match = text.replace(/\u00a0/g, ' ').trim().match(/^(?:₺|€|\$|£)?\s*([\d][\d.,\s]*)\s*(TRY|TL|EUR|USD|GBP|₺|€|\$|£)?$/i);
         if (!match) return null;
-        let amount = match[1].replace(/\s/g, '');
-        if (amount.includes(',')) amount = amount.replace(/\./g, '').replace(',', '.');
-        else if (/^\d{1,3}(?:\.\d{3})+$/.test(amount)) amount = amount.replace(/\./g, '');
+        const amount = normalizeAmount(match[1]);
         const currencyMatch = text.match(/TRY|TL|EUR|USD|GBP|₺|€|\$|£/i);
         const currency = ({ TL: 'TRY', '₺': 'TRY', '€': 'EUR', '$': 'USD', '£': 'GBP' })[currencyMatch?.[0].toUpperCase()] || currencyMatch?.[0].toUpperCase() || '';
         if (!/^\d+(?:\.\d{1,2})?$/.test(amount) || !currency) return null;
@@ -3137,7 +3147,15 @@ class="fm-card-desc">
         const boldNames = [...(nameCell?.querySelectorAll('.bold') || [])].map(cleanCell).filter(Boolean);
         const name = boldNames.at(-1) || cleanCell(nameCell?.querySelector(':scope > div:not(.small):not(.bold)') || nameCell);
         const finalCell = cells.find(cell => cell.classList.contains('money')) || cells[cells.length - 1];
-        const money = parseMoney(cleanCell(finalCell));
+        const paymentMismatch = /Miktar\s+uyuşmazlığı/i.test(finalCell?.textContent || '');
+        const paymentCopy = finalCell?.cloneNode(true);
+        paymentCopy?.querySelectorAll('.eds-label').forEach(label => label.remove());
+        const paidMoney = parseMoney(cleanCell(paymentCopy));
+        const donationMoney = !paidMoney && paymentMismatch ? parseMoney(cleanCell(finalCell?.previousElementSibling)) : null;
+        const money = paidMoney || donationMoney;
+        const warning = donationMoney
+            ? 'Ödemeler alanında miktar uyuşmazlığı var. Sertifika, ödeme tutarı doğrulanamadığı için bağış tutarıyla hazırlanıyor. Tutarı kontrol edin.'
+            : paymentMismatch ? 'Ödemeler alanında miktar uyuşmazlığı var. Sertifikayı oluşturmadan önce tutarı kontrol edin.' : '';
         const dateCell = finalCell?.previousElementSibling?.previousElementSibling;
         const date = cleanCell(dateCell).match(/\b\d{2}\.\d{2}\.\d{4}\b/)?.[0] || '';
         const phoneContainer = cells[5]?.querySelector('a.fm-wa')?.parentElement ||
@@ -3158,6 +3176,8 @@ class="fm-card-desc">
             date,
             amount: money?.amount || '',
             currency: money?.currency || '',
+            warning,
+            amountSource: donationMoney ? 'donation' : paidMoney ? 'payment' : '',
             phone
         };
     }
@@ -3242,9 +3262,12 @@ class="fm-card-desc">
         const name = fields.name.trim();
         const number = fields.number.trim();
         const date = fields.date.trim();
-        const rawAmount = fields.amount.trim().replace(',', '.');
+        const rawAmount = normalizeAmount(fields.amount);
         if (!name || !number || !validDate(date)) throw new Error('İsim, bağış kodu ve geçerli bir tarih girin.');
-        if (!/^\d+(?:\.\d{1,2})?$/.test(rawAmount) || !Number.isFinite(Number(rawAmount)) || Number(rawAmount) <= 0) throw new Error('Sıfırdan büyük, en fazla iki ondalıklı bir tutar girin.');
+        if (!/^\d+(?:\.\d{1,2})?$/.test(rawAmount) || !Number.isFinite(Number(rawAmount)) || Number(rawAmount) <= 0) {
+            if (values && !rawAmount) throw new Error('Bu satırda kullanılabilir bir tutar bulunamadı. Manuel sertifika / WhatsApp bölümünden tutarı kontrol edip girin.');
+            throw new Error('Sıfırdan büyük, en fazla iki ondalıklı bir tutar girin.');
+        }
         if (!['TRY', 'EUR', 'USD', 'GBP'].includes(fields.currency)) throw new Error('Para birimini seçin.');
         const amount = Number(rawAmount).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + fields.currency;
         return { isim: name, bagis_no: number, tarih: date, tutar: amount, kurum: settings.institution };
@@ -3446,6 +3469,8 @@ class="fm-card-desc">
         designDialog = makeDialog('Bağış sertifikası tasarımı');
         designDialog.classList.add('fm-cert-design-dialog', 'fm-cert-toolbar-dialog');
         designDialog.appendChild(paragraph('Tasarım ayarları bu tarayıcıda saklanır. Bağışçı bilgileri ve PDF sunucuya gönderilmez.'));
+        designWarning = paragraph('', 'fm-cert-warning'); designWarning.hidden = true;
+        designDialog.appendChild(designWarning);
         designForm = document.createElement('form'); designForm.className = 'fm-cert-design-form';
         const grid = document.createElement('div'); grid.className = 'fm-cert-assets';
         for (const [key, label] of [['background', 'Arka plan'], ['logo', 'Hilal logosu'], ['left', 'Sol ikon'], ['right', 'Sağ ikon'], ['footerImage', 'Alt süsleme görseli']]) {
@@ -3501,6 +3526,8 @@ class="fm-card-desc">
         manualDialog = makeDialog('Manuel sertifika / WhatsApp');
         manualDialog.classList.add('fm-cert-toolbar-dialog');
         manualDialog.appendChild(paragraph('Bilgiler seçtiğiniz bağış satırından alınır. Oluşturmadan önce kontrol edebilir ve değiştirebilirsiniz.'));
+        manualWarning = paragraph('', 'fm-cert-warning'); manualWarning.hidden = true;
+        manualDialog.appendChild(manualWarning);
         manualForm = document.createElement('form'); manualForm.className = 'fm-cert-manual-form';
         manualForm.id = 'fm-cert-manual-form';
         const dataGrid = document.createElement('div'); dataGrid.className = 'fm-cert-grid';
@@ -3638,11 +3665,20 @@ class="fm-card-desc">
     function openManual() {
         clearPdf(); hideCalendar(); manualForm.reset();
         const values = rowData(currentRow);
+        updateRowWarnings(values);
         for (const key of ['name', 'number', 'date', 'amount', 'currency', 'phone']) manualForm.elements[key].value = values[key];
+        manualForm.elements.amount.parentElement.querySelector('span').textContent = values.amountSource === 'donation' ? 'Bağış tutarı (ödeme uyuşmazlığı)' : 'Ödenen son tutar';
         manualForm.elements.body.value = settings.body;
         manualForm.elements.message.value = defaultMessage;
         say('Satır bilgilerini kontrol edip sertifikayı oluşturun.');
         manualDialog.showModal();
+    }
+
+    function updateRowWarnings(values) {
+        for (const node of [designWarning, manualWarning]) {
+            node.textContent = values.warning;
+            node.hidden = !values.warning;
+        }
     }
 
     function scan() {
@@ -3661,6 +3697,7 @@ class="fm-card-desc">
             node.addEventListener('click', event => {
                 event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
                 currentRow = row; previousFocus = node; buildPanels();
+                updateRowWarnings(rowData(row));
                 if (!designDialog.open) designDialog.showModal();
             }, true);
             link.insertAdjacentElement('afterend', node); ownedButtons.add(node);
